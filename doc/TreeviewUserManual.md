@@ -1,6 +1,6 @@
 # TreeView Page Control User Manual
 
-> API reference: Sirius3 Core/UI 1.17.2 (public features)
+> Sirius3 Core/UI 1.18.0 API reference
 
 [English](TreeviewUserManual.md) | [한국어](TreeviewUserManual.koKR.md) | [All guides](README.md)
 
@@ -43,12 +43,12 @@ TreeView forwards non-directional editor and marker shortcuts. Each handled shor
 | `F` / `CTRL+F` | Fit the selection, or active-layer contents if nothing is selected |
 | `V` / `Shift+V` | Next / previous Grip |
 | `G` | Toggle magnetic Grip snap |
-| `F1` | The simulation |
+| `F1` / `Ctrl+F1` / `Ctrl+Alt+F1` | Fast / normal / slow simulation |
 | `F4` | Preview |
 | `F5` | Start actual marking of the current page |
 | `F6` / `F8` | Stop / Reset |
 
-F5 can start real marking while TreeView has focus. Check the active devices and work area before use.
+F5 can start real marking while TreeView has focus. Check the active devices, page and work area before use. If the document, marker or page changes during confirmation, the shortcut cancels the start. Failed regeneration or marker preparation also blocks the start. Recheck the target and correct the reported error before trying again.
 
 These letter shortcuts work in the Page, Block, Substrate and Wafer trees in
 WinForms and WPF. A handled letter does not also search for another node. Text

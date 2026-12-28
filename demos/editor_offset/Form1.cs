@@ -34,6 +34,10 @@ namespace Demos
     /// </summary>
     public partial class Form1 : Form
     {
+        private bool initializationFailed;
+
+        private volatile bool cleanupStarted;
+
 
         /// <summary>
         /// Form constructor
@@ -44,13 +48,12 @@ namespace Demos
             InitializeComponent();
             this.Load += Form1_Load;
             bool closeAfterCleanup = false;
-            bool cleanupStarted = false;
             this.FormClosing += async (s, e) =>
             {
                 if (closeAfterCleanup) return;
                 e.Cancel = true;
                 if (cleanupStarted) return;
-                var dlgResult = MessageBox.Show(this, $"Do you really want to terminate program ?", "WARNING", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
+                var dlgResult = initializationFailed ? DialogResult.Yes : MessageBox.Show(this, $"Do you really want to terminate program ?", "WARNING", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
                 if (dlgResult != DialogResult.Yes)
                 {
                     e.Cancel = true;
@@ -70,10 +73,6 @@ namespace Demos
                     var doc = siriusEditorControl1.Document;
                     siriusEditorControl1.Document = null;
                     doc?.Dispose();
-
-                    // Clean up SIRIUS3 library
-                    // SIRIUS3 라이브러리 정리
-                    SpiralLab.Sirius3.Core.Cleanup();
                 }
                 catch (Exception exception)
                 {
@@ -102,11 +101,25 @@ namespace Demos
         {
             // Create devices
             // 장치 생성
-            EditorHelper.CreateDevices(out IRtc rtc, out ILaser laser, out IDInput dInExt1, out IDInput dInLaserPort, out IDOutput dOutExt1, out IDOutput dOutExt2, out IDOutput dOutLaserPort, out IPowerMeter powerMeter, out IMarker marker);
+            if (!EditorHelper.CreateDevices(out IRtc rtc, out ILaser laser, out IDInput dInExt1, out IDInput dInLaserPort, out IDOutput dOutExt1, out IDOutput dOutExt2, out IDOutput dOutLaserPort, out IPowerMeter powerMeter, out IMarker marker))
+            {
+                initializationFailed = true;
+                System.Windows.Forms.MessageBox.Show(this, "Device or marker initialization failed. Check the configuration and log.",
+                    "Sirius3", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                Close();
+                return;
+            }
 
             siriusEditorControl1.RegisterDevices(rtc, laser, powerMeter, dInExt1, dInLaserPort, dOutExt1, dOutExt2, dOutLaserPort, marker);
 
-            marker.Ready(siriusEditorControl1.Document, siriusEditorControl1.View, rtc, laser, powerMeter);
+            if (!marker.Ready(siriusEditorControl1.Document, siriusEditorControl1.View, rtc, laser, powerMeter))
+            {
+                initializationFailed = true;
+                System.Windows.Forms.MessageBox.Show(this, "Device or marker initialization failed. Check the configuration and log.",
+                    "Sirius3", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                Close();
+                return;
+            }
         }
 
         private void BtnCreateBarcode_Click(object sender, EventArgs e)
@@ -114,7 +127,8 @@ namespace Demos
             var document = siriusEditorControl1.Document;
             var marker = siriusEditorControl1.Marker;
 
-            document.ActNew();
+            if (cleanupStarted || marker == null || marker.IsBusy || document == null || !document.ActNew())
+                return;
 
             // create entity
             var entity = EntityFactory.CreateDataMatrix("SIRIUS3", EntityBarcode2DBase.Barcode2DCells.Dots, 10, 10);
@@ -123,17 +137,14 @@ namespace Demos
             entity.IsAllowConvert = true;
 
             document.ActAdd(entity);
-
-            // assign marker ended event handler
-            marker.OnEnded += Marker_OnEnded;
         }
     
-        private void BtnMark4Offset_Click(object sender, EventArgs e)
+        private async void BtnMark4Offset_Click(object sender, EventArgs e)
         {
             var document = siriusEditorControl1.Document;
             var marker = siriusEditorControl1.Marker;
 
-            if (marker.IsBusy)
+            if (cleanupStarted || marker == null || marker.IsBusy || document == null || document.IsSimulationWorking)
                 return;
 
             // 4 offsets
@@ -150,17 +161,21 @@ namespace Demos
 
             marker.Offsets = offsets.ToArray();
 
-            marker.Reset();
-            marker.Ready(document);
-            marker.Start(document.Page); // current page
+            var page = document.Page;
+            if (!marker.Reset() || !marker.Ready(document))
+                return;
+            if (cleanupStarted || Disposing || IsDisposed || marker != siriusEditorControl1.Marker || page != document.Page)
+                return;
+
+            await marker.Start(page); // current page
         }
 
-        private void BtnMark4OffsetWithRotate_Click(object sender, EventArgs e)
+        private async void BtnMark4OffsetWithRotate_Click(object sender, EventArgs e)
         {
             var document = siriusEditorControl1.Document;
             var marker = siriusEditorControl1.Marker;
 
-            if (marker.IsBusy)
+            if (cleanupStarted || marker == null || marker.IsBusy || document == null || document.IsSimulationWorking)
                 return;
 
             // 4 offsets
@@ -185,17 +200,21 @@ namespace Demos
             // assign offsets to marker
             marker.Offsets = offsets.ToArray();
 
-            marker.Reset();
-            marker.Ready(document);
-            marker.Start(document.Page); // current page
+            var page = document.Page;
+            if (!marker.Reset() || !marker.Ready(document))
+                return;
+            if (cleanupStarted || Disposing || IsDisposed || marker != siriusEditorControl1.Marker || page != document.Page)
+                return;
+
+            await marker.Start(page); // current page
         }
 
-        private void BtnMark4OffsetWithChangeData_Click(object sender, EventArgs e)
+        private async void BtnMark4OffsetWithChangeData_Click(object sender, EventArgs e)
         {
             var document = siriusEditorControl1.Document;
             var marker = siriusEditorControl1.Marker;
 
-            if (marker.IsBusy)
+            if (cleanupStarted || marker == null || marker.IsBusy || document == null || document.IsSimulationWorking)
                 return;
 
             // add 4 offsets
@@ -212,26 +231,30 @@ namespace Demos
             // assign offsets to marker
             marker.Offsets = offsets.ToArray();
 
-            // attach event handler for text convert 
-            marker.OnTextConvert -= Marker_OnTextConvert;
-            marker.OnTextConvert += Marker_OnTextConvert;
+            var page = document.Page;
+            if (!marker.Reset() || !marker.Ready(document))
+                return;
+            if (cleanupStarted || Disposing || IsDisposed || marker != siriusEditorControl1.Marker || page != document.Page)
+                return;
 
-            marker.Reset();
-            marker.Ready(document);
-            marker.Start(document.Page); // current page
+            // attach event handler for text convert
+            marker.OnTextConvert += Marker_OnTextConvert;
+            try
+            {
+                await marker.Start(page); // current page
+            }
+            finally
+            {
+                marker.OnTextConvert -= Marker_OnTextConvert;
+            }
         }
 
         private string Marker_OnTextConvert(IMarker marker, ITextConvertible textConvertible)
         {
             var entity = textConvertible as IEntity;
-            var currentLayer = marker.WorkingSet.Layer;
-            var currentLayerIndex = marker.WorkingSet.LayerIndex;
-            var currentEntity = marker.WorkingSet.Entity;
-            var currentEntityIndex = marker.WorkingSet.EntityIndex;
-            var currentOffset = marker.WorkingSet.Offset;
             var currentOffsetIndex = marker.WorkingSet.OffsetIndex;
 
-            switch (currentEntity.Name)
+            switch (entity?.Name)
             {
                 case "MyBarcode":
                     return $"SIRIUS3 {DateTime.Now.ToString("HH:mm:ss")} {currentOffsetIndex + 1}";
@@ -239,12 +262,6 @@ namespace Demos
                     // Not modified
                     return textConvertible.SourceText;
             }
-        }
-
-        private void Marker_OnEnded(IMarker marker, bool success, TimeSpan? timeSpan)
-        {
-            //detach event handler after marker has ended
-            marker.OnTextConvert -= Marker_OnTextConvert;
         }
     }
 }

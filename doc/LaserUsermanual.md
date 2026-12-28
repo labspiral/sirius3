@@ -1,6 +1,6 @@
 # ILaser and Custom Laser UI User Manual
 
-> API reference: Sirius3 Core/UI 1.17.2 (public features)
+> Sirius3 Core/UI 1.18.0 API reference
 
 [English](LaserUsermanual.md) | [한국어](LaserUsermanual.koKR.md) | [All guides](README.md)
 
@@ -69,15 +69,13 @@ WinForms expects one registered factory. That factory replaces built-in panel se
 
 ## 5. Initialization and registration order
 
-1. Initialize Core and create/initialize the scanner and related devices from the host's config/factories.
-2. Create the custom laser with the correct index, rated power, scanner and validated device settings; initialize it successfully.
-3. Register the panel-creation handler before the editor receives that source.
-4. Register the complete device set using the custom source instance.
-5. Check the resulting Marker readiness and logs. Any explicit Ready call must use that same custom laser.
+The [editor_laser_ui host](../demos/editor_laser_ui/Form1.cs) initializes a custom source and keeps the same instance in the editor and marker.
 
-`RegisterDevices` connects the marker to the editor document/view and assigned devices. A source created by a helper and subsequently replaced is still host-owned and must be disposed if no longer used. Do not rebind the marker to the discarded original source after registering a custom source.
-
-The public [Form1.cs](../demos/editor_laser_ui/Form1.cs) shows the customization seam and factory hookup. Its illustrative default-source creation must be completed with the application's rated power, initialization and consistent registration/Ready references; do not treat the template as commissioned hardware configuration.
+1. Check `EditorHelper.CreateDevices`. It may already initialize and apply the configured default power to the original source. Review [laser settings](LaserVirtualUserManual.md) before connecting hardware.
+2. Configure and initialize `MyLaserSource`. The sample is a template. Adapt rated power, scanner binding and vendor initialization to your source. On failure, release the custom source and all unregistered devices.
+3. After successful replacement, release the unused original laser once. Attach `UI.Config.OnCreateLaserUI` before registering the replacement.
+4. Use the same custom laser in `RegisterDevices` and `marker.Ready(document, view, rtc, myLaser, powerMeter)`. If preparation fails, stop initialization and use the registered-device cleanup path.
+5. Unsubscribe from the static panel factory event and await `DisposeDevices()` before disposing the document.
 
 ## 6. Native WPF customization
 

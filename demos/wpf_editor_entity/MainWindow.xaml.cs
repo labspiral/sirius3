@@ -29,7 +29,8 @@ namespace Demos
 
             try
             {
-                Form1_Load(sender, EventArgs.Empty);
+                if (!TryInitializeDevices())
+                    throw new InvalidOperationException("Device or marker initialization failed. Check the configuration and log.");
                 devicesInitialized = true;
             }
             catch (Exception exception)

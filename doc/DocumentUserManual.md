@@ -1,6 +1,6 @@
 # IDocument & Recipe Management User Manual
 
-> API reference: Sirius3 Core/UI 1.17.2 (public features)
+> Sirius3 Core/UI 1.18.0 API reference
 
 [English](DocumentUserManual.md) | [한국어](DocumentUserManual.koKR.md) | [All guides](README.md)
 
@@ -44,50 +44,40 @@ editorControl.Document = null;
 document.Dispose();
 ```
 
-When the same Document is used by multiple WinForms controls, access it from the same UI thread. Do not simulate or edit it concurrently from another thread. For real marking, register the `Marker` with the control and call `Marker.Ready(document)` again after opening the Document or making a substantial structural change.
+### Switch between documents
+
+Use the same UI thread for controls sharing a document. Stop [simulation](SimulationUserManual.md) and wait for any marking job to finish before switching. In [editor_document](../demos/editor_document/Form1.cs), the host keeps the original document and two samples alive while the user switches between them.
+
+1. Check the candidate's active page and layer, then require `ActRegen()` to succeed.
+2. Assign the candidate to the editor and verify that `editor.Document` references it. Check `marker.Ready(document)` before updating the viewer.
+3. If preparation fails, restore the previous assignment and prepare that document again. Keep marking and preview disabled until preparation succeeds. Detach both controls before disposing the documents at shutdown.
 
 ## 3. console_document demo flow
 
-Public `demos/console_document/Program.cs` shows the process of using the Document API without the UI Editor, and the process of connecting to the Viewer or Editor when the same Document is needed.
+The [console_document demo](../demos/console_document/Program.cs) uses one document for the console, viewer and editor. It checks `EditorHelper.CreateDevices` and the initial `marker.Ready(document, null, rtc, laser, powerMeter)` call before creating the sample Data Matrix, hatched text and pen settings.
 
-1. Call `Core.Initialize()`.
-2. Create a default document with `DocumentFactory.CreateDefault()` and connect `OnAfterOpen`, `OnAfterSave` Event.
-3. Create RTC, Laser, DIO, PowerMeter, Marker with `EditorHelper.CreateDevices(...)` and register with `marker.Ready(document, null, rtc, laser, powerMeter)`.
-4. Create the Data Matrix with `EntityFactory`, configure `EntitySiriusText` and Hatch and then add it to `document.ActAdd(entity)`.
-5. Add all entities and then call `document.ActRegen()`.
-6. In `FindByEntityPenColor` and `FindByLayerPenColor`, find the Pen and set output, speed, Raster, Sky Writing, and Variable Polygon Delay values.
-7. Process the `.sirius3` file with `ActOpen`, `ActSave`. After opening the file, run `ActRegen()` and `marker.Ready(document)` again.
-8. If the user has chosen a view. `ViewerControl.Document = document` Choose the Editor. `EditorControl.Document = document` Give the same document.
-9. Real processing before `marker.Reset()`, `marker.Ready(document)`, `marker.Start()` run in order.
-10. On shutdown, stop the Marker and dispose devices and the Document before calling `Core.Cleanup()`.
+- **3 / 4** open or save a `.sirius3` file. Opening requires successful `ActOpen`, `ActRegen` and `marker.Ready(document)`. If any step fails, open a valid document before marking. The previous drawing may still be visible.
+- **V / E** open a viewer or editor over the same document. Closing that window returns to the console.
+- **1** requests marking on the active page. The demo checks regeneration, reset, preparation, marker state and the assigned document before `marker.Start(page)`. Omitting the page would default to `Page1`.
+- **2 / Q** request stop or quit. Keep the start task so the input loop remains responsive. A stop timeout can leave the task running. Wait for it to finish before detaching handlers and disposing the marker, devices and document. Call `Core.Cleanup()` last.
 
-The next example is the reduction of the core part of the demo.
+This display-only example assumes Sirius3 is initialized. The form owns the viewer and closes before the document is disposed.
 
 ```csharp
-IDocument document = DocumentFactory.CreateDefault();
-
+using var document = DocumentFactory.CreateDefault();
 var entity = EntityFactory.CreateDataMatrix(
-    "0123456789",
-    EntityBarcode2DBase.Barcode2DCells.Dots,
-    10,
-    10);
+    "0123456789", EntityBarcode2DBase.Barcode2DCells.Dots, 10, 10);
 entity.PenColor = SpiralLab.Sirius3.UI.Config.EntityPenColors[0];
-document.ActAdd(entity);
-document.ActRegen();
+if (!document.ActAdd(entity) || !document.ActRegen())
+    throw new InvalidOperationException("Could not prepare the sample geometry.");
 
-using (var form = new Form { Text = "Sirius3 Viewer" })
-using (var viewer = new ViewerControl { Dock = DockStyle.Fill })
-{
-    viewer.Document = document;
-    form.Controls.Add(viewer);
-    form.ShowDialog();
-    viewer.Document = null;
-}
-
-document.Dispose();
+using var form = new Form { Text = "Sirius3 Viewer" };
+var viewer = new ViewerControl { Dock = DockStyle.Fill };
+form.Controls.Add(viewer);
+viewer.Document = document;
+form.ShowDialog();
+viewer.Document = null;
 ```
-
-The demo opens the Viewer and Editor Form in turn and shows the concept. In the common WinForms products, place the Control within one default `Application.Run(...)` Message Loop and use `Show` or `ShowDialog`.
 
 ## 4. Page
 
@@ -113,8 +103,8 @@ to the next layer. See [offset execution order](OffsetUserManual.md).
 
 Each Page has several Layers, and the order displayed in TreeView affects the processing order. Apply the control conditions of EntityLayerPen before starting the Layer, and process entity within it according to the order.
 
-- If the Layer's Mark permission is disabled, it will cross that Layer.
-- If the entity’s Mark permission is disabled, the entity only passes.
+- Disabling marking on a layer skips that layer and its contents.
+- Disabling marking on an individual entity skips that entity.
 - Changing Layer order can also change the laser conditions, Sky Writing, ALC and device behavior order.
 
 ## 6. Block
@@ -130,9 +120,9 @@ If you select an object in PropertyGrid, you can check the pen connected to the 
 
 ## 8. Files and Import
 
-- `ActNew`: Create new documents and basic layer
+- `ActNew` resets the current document and its undo history. Save the current recipe before resetting it.
 - `ActOpen`, `ActSave`: `.sirius3` Recipe Open/Save
-- `ActImport`: Import SVG, DXF/DWG, HPGL/PLT, Gerber/Excellon, G-code/NGC, images and STL/OBJ/PLY/STP·STEP/3MF meshes.
+- `ActImport` inserts SVG, DXF/DWG, HPGL/PLT, Gerber/Excellon, G-code/NGC, raster images, PDF pages or STL/OBJ/PLY/STP·STEP/3MF meshes into the current document.
 
 `UI.Config.ImportMergeDistance` is a common permissible distance that connects the close endpoint of a vector path. If too large, the unrelated path can be combined, so set it on the basis of the drawing units and real intervals.
 

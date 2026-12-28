@@ -1,6 +1,6 @@
 # 텍스트 개체 사용자 매뉴얼
 
-> API 기준: Sirius3 Core/UI 1.17.2 (공개 기능)
+> Sirius3 Core/UI 1.18.0 API 기준
 
 [English](TextUserManual.md) | [한국어](TextUserManual.koKR.md) | [전체 안내서](README.koKR.md)
 
@@ -145,7 +145,7 @@ Windows 윤곽 텍스트에는 HatchLine·HatchPolygon을 적용할 수 있습�
 
 텍스트 형상, 문자 배치와 해치 결과는 함께 재생성합니다. 원본·로컬 치수와 자체 모델 변환·누적 월드 치수는 다릅니다. 부모 변환과 Marker Offset은 최종 가공 좌표에 적용하고 카메라 확대는 형상을 바꾸지 않습니다.
 
-텍스트 계열은 IClippable을 구현합니다. 윤곽 텍스트는 독립 벡터 클리핑 결과를, ImageText는 샘플 위치를 유지한 래스터 결과를 만듭니다. 문서 ActClip은 Undo/Redo로 결과를 추가하며 모든 결과를 동적 변환 텍스트로 다시 만들지는 않습니다. [클리핑](ClippingUserManual.koKR.md)을 참고합니다.
+텍스트 개체는 `IClippable`을 구현합니다. `IDocument.ActClip`은 윤곽 텍스트의 경우 독립 벡터 형상을, `EntityImageText`의 경우 `EntityImage`를 추가합니다. 1.18.0에서는 렌더링한 텍스트로 래스터 폭을 결정할 때도 원래 샘플 위치를 유지합니다. 동적 변환을 완료하고 `ActRegen()`의 성공 여부를 확인한 뒤 클리핑합니다. 이후 원본 문자열을 수정해도 잘라낸 타일은 갱신되지 않습니다. [클리핑](ClippingUserManual.koKR.md)을 참고합니다.
 
 ## 9. 편집과 결과 확인
 

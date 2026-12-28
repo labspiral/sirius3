@@ -1,17 +1,18 @@
-# Sirius3 documentation
+# Sirius3 developer documentation
 
-> API reference: Sirius3 Core/UI 1.17.2 (public features)
+> Sirius3 Core/UI 1.18.0 API reference
 
-[English](README.md) | [한국어](README.koKR.md)
+[English](README.md) · [한국어](README.koKR.md)
 
-These guides cover public Core/UI 1.17.2 APIs and editor workflows. Install compatible
-Core, UI and Dependencies packages; their version numbers can differ. Check that the
-installed packages support the required features when adopting an example or menu.
+## Download the developer manual
 
-Start with the framework guide, then create/select an entity and edit it in
-PropertyGrid. Use **Font Edit** for font-file editing. Review processing conditions
-before Marker Preview or actual marking. Document laser-path playback is display-only;
-syncAXIS simulation plans a controller job for review in Viewer.
+[English](Sirius3_developer_manual.docx) · [한국어](Sirius3_developer_manual.koKR.docx) · [简体中文](Sirius3_developer_manual.zhCN.docx) · [日本語](Sirius3_developer_manual.jaJP.docx) · [Deutsch](Sirius3_developer_manual.deDE.docx) · [Tiếng Việt](Sirius3_developer_manual.viVN.docx) · [Español](Sirius3_developer_manual.esES.docx)
+
+## Set up your first editor
+
+1. Follow the [WinForms](WinForms.md) or [WPF](WPF.md) guide to install compatible Core, UI and Dependencies packages. The public demos support net481, net8.0-windows and net9.0-windows. Restore all targets before building the one you need.
+2. For practice without hardware, verify that both the scanner and laser are virtual. Add an [entity](EntityUserManual.md) to a [document](DocumentUserManual.md), edit it in [PropertyGrid](PropertyGridUserManual.md) and check its path in the [display-only simulation](SimulationUserManual.md).
+3. Check [marker readiness](MarkerUserManual.md) and the selected job. [syncAXIS simulation](MarkerSyncaxisUserManual.md) involves a separate controller planning step and review in Viewer.
 
 ## Start and integrate
 

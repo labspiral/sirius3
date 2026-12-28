@@ -36,6 +36,9 @@ namespace Demos
     /// </summary>
     public partial class Form1 : Form
     {
+        private volatile bool cleanupStarted;
+        private bool setupFailed;
+
         const int instanceCount = 2;
         const int multibeamPairIndex = 0;
 
@@ -52,13 +55,12 @@ namespace Demos
 
             this.Load += Form1_Load;
             bool closeAfterCleanup = false;
-            bool cleanupStarted = false;
             this.FormClosing += async (s, e) =>
             {
                 if (closeAfterCleanup) return;
                 e.Cancel = true;
                 if (cleanupStarted) return;
-                var dlgResult = System.Windows.Forms.MessageBox.Show(this, $"Do you really want to terminate program ?", "WARNING", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
+                var dlgResult = setupFailed ? DialogResult.Yes : System.Windows.Forms.MessageBox.Show(this, $"Do you really want to terminate program ?", "WARNING", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
                 if (dlgResult != DialogResult.Yes)
                 {
                     e.Cancel = true;
@@ -70,6 +72,9 @@ namespace Demos
                 {
                     // Dispose instances
                     // 인스턴스 해제
+                    // Only the last registered head owns the shared laser during cleanup.
+                    if (siriusEditorControl1.Laser != null && ReferenceEquals(siriusEditorControl1.Laser, siriusEditorControl2.Laser))
+                        siriusEditorControl1.Laser = null;
                     try { await siriusEditorControl1.DisposeDevices(); }
                     catch (Exception deviceException) { System.Diagnostics.Trace.WriteLine(deviceException); }
                     try { await siriusEditorControl2.DisposeDevices(); }
@@ -84,10 +89,6 @@ namespace Demos
                     var doc2 = siriusEditorControl2.Document;
                     siriusEditorControl2.Document = null;
                     doc2?.Dispose();
-
-                    // Clean up SIRIUS3 library
-                    // SIRIUS3 라이브러리 정리
-                    SpiralLab.Sirius3.Core.Cleanup();
                 }
                 catch (Exception exception)
                 {
@@ -133,17 +134,43 @@ namespace Demos
             //Debug.Assert(licenseInfo.IsMultiBeamLicensed);
 
             // single laser source
-            ILaser laser = null;
-            EditorHelper.CreateLaser(0, out laser);
+            if (!EditorHelper.CreateLaser(0, out var laser) || laser == null)
+            {
+                setupFailed = true;
+                Enabled = false;
+                System.Windows.Forms.MessageBox.Show(this, "Could not initialize the shared laser.",
+                    "MultiBeam", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                BeginInvoke(new Action(Close));
+                return;
+            }
 
             // two scanheads (with 2 rtc cards)
             {
                 int index = 0;
                 // Create devices
                 // 장치 생성
-                EditorHelper.CreateDevices(index, 0, laser, out var rtcMultiBeam, out IDInput dInExt1, out IDInput dInLaserPort, out IDOutput dOutExt1, out IDOutput dOutExt2, out IDOutput dOutLaserPort, out IPowerMeter powerMeter, out IMarker marker);
+                if (!EditorHelper.CreateDevices(index, 0, laser, out var rtcMultiBeam, out IDInput dInExt1, out IDInput dInLaserPort, out IDOutput dOutExt1, out IDOutput dOutExt2, out IDOutput dOutLaserPort, out IPowerMeter powerMeter, out IMarker marker))
+                {
+                    // No editor has taken ownership of the shared laser yet.
+                    try { laser.Dispose(); }
+                    catch (Exception exception) { Trace.WriteLine(exception); }
+                    setupFailed = true;
+                    Enabled = false;
+                    System.Windows.Forms.MessageBox.Show(this, $"Could not initialize multibeam head {index + 1}.",
+                        "MultiBeam", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                    BeginInvoke(new Action(Close));
+                    return;
+                }
                 siriusEditorControl1.RegisterDevices(rtcMultiBeam, laser, powerMeter, dInExt1, dInLaserPort, dOutExt1, dOutExt2, dOutLaserPort, marker);
-                marker.Ready(siriusEditorControl1.Document, siriusEditorControl1.View, rtcMultiBeam, laser, null);
+                if (!marker.Ready(siriusEditorControl1.Document, siriusEditorControl1.View, rtcMultiBeam, laser, powerMeter))
+                {
+                    setupFailed = true;
+                    Enabled = false;
+                    System.Windows.Forms.MessageBox.Show(this, $"Could not prepare multibeam head {index + 1}.",
+                        "MultiBeam", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                    BeginInvoke(new Action(Close));
+                    return;
+                }
 
                 RenameDIOs(dInExt1, dOutExt1, siriusEditorControl1);
             }
@@ -152,9 +179,25 @@ namespace Demos
                 int index = 1;
                 // Create devices
                 // 장치 생성
-                EditorHelper.CreateDevices(index, 1, laser, out var rtcMultiBeam, out IDInput dInExt1, out IDInput dInLaserPort, out IDOutput dOutExt1, out IDOutput dOutExt2, out IDOutput dOutLaserPort, out IPowerMeter powerMeter, out IMarker marker);
+                if (!EditorHelper.CreateDevices(index, 1, laser, out var rtcMultiBeam, out IDInput dInExt1, out IDInput dInLaserPort, out IDOutput dOutExt1, out IDOutput dOutExt2, out IDOutput dOutLaserPort, out IPowerMeter powerMeter, out IMarker marker))
+                {
+                    setupFailed = true;
+                    Enabled = false;
+                    System.Windows.Forms.MessageBox.Show(this, $"Could not initialize multibeam head {index + 1}.",
+                        "MultiBeam", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                    BeginInvoke(new Action(Close));
+                    return;
+                }
                 siriusEditorControl2.RegisterDevices(rtcMultiBeam, laser, powerMeter, dInExt1, dInLaserPort, dOutExt1, dOutExt2, dOutLaserPort, marker);
-                marker.Ready(siriusEditorControl2.Document, siriusEditorControl2.View, rtcMultiBeam, laser, null);
+                if (!marker.Ready(siriusEditorControl2.Document, siriusEditorControl2.View, rtcMultiBeam, laser, powerMeter))
+                {
+                    setupFailed = true;
+                    Enabled = false;
+                    System.Windows.Forms.MessageBox.Show(this, $"Could not prepare multibeam head {index + 1}.",
+                        "MultiBeam", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                    BeginInvoke(new Action(Close));
+                    return;
+                }
 
                 RenameDIOs(dInExt1, dOutExt1, siriusEditorControl2);
             }
@@ -212,7 +255,7 @@ namespace Demos
         private void RbMode_CheckedChanged(object sender, EventArgs e)
         {
             var rb = sender as RadioButton;
-            if (rb == null || !rb.Checked) return;
+            if (cleanupStarted || setupFailed || rb == null || !rb.Checked) return;
 
             RtcMultiBeamHelper.MultiBeamModes mode = RtcMultiBeamHelper.MultiBeamModes.None;
             if (rb == rbModeNone)
@@ -251,15 +294,13 @@ namespace Demos
                 side = RtcMultiBeamHelper.MultiBeamPreperSides.Head2;
 
             if (!RtcMultiBeamHelper.SetMode(multibeamPairIndex, mode, side))
-            {
-
-            }
+                Trace.WriteLine($"Could not set multibeam mode {mode} with preferred side {side}.");
         }
 
         private void RbSide_CheckedChanged(object sender, EventArgs e)
         {
             var rb = sender as RadioButton;
-            if (rb == null || !rb.Checked) return;
+            if (cleanupStarted || setupFailed || rb == null || !rb.Checked) return;
 
             var mode = RtcMultiBeamHelper.GetMode(multibeamPairIndex);
 
@@ -268,12 +309,12 @@ namespace Demos
             else if (rbHead2Side.Checked) side = RtcMultiBeamHelper.MultiBeamPreperSides.Head2;
 
             if (!RtcMultiBeamHelper.SetMode(multibeamPairIndex, mode, side))
-            {
-            }
+                Trace.WriteLine($"Could not set multibeam mode {mode} with preferred side {side}.");
         }
 
         private void BtnCheckPins_Click(object sender, EventArgs e)
         {
+            if (cleanupStarted || setupFailed) return;
             if (RtcMultiBeamHelper.CheckPins(multibeamPairIndex))
                 System.Windows.Forms.MessageBox.Show(this, $"PIN CONNECTION ARE OK !", "INFORMATION", MessageBoxButtons.OK, MessageBoxIcon.Exclamation);
             else
@@ -282,9 +323,10 @@ namespace Demos
 
         private void BtnReady_Click(object sender, EventArgs e)
         {
+            if (cleanupStarted || setupFailed) return;
             if (!RtcMultiBeamHelper.ReadyMode(multibeamPairIndex))
             {
-                var form = new SpiralLab.Sirius3.UI.WinForms.MessageBox(
+                using var form = new SpiralLab.Sirius3.UI.WinForms.MessageBox(
                           $"Fail to ready multibeam pair",
                           "MultiBeam",
                           MessageBoxButtons.OK);
@@ -294,114 +336,163 @@ namespace Demos
 
         private async void BtnStart_Click(object sender, EventArgs e)
         {
+            if (cleanupStarted || setupFailed)
+                return;
+
             if (!RtcMultiBeamHelper.IsReady(multibeamPairIndex))
             {
-                var form = new SpiralLab.Sirius3.UI.WinForms.MessageBox(
-                          $"Multibeam Pair is not ready ?.\rTry ready at first",
-                          "MultiBeam",
-                          MessageBoxButtons.OK);
+                using var form = new SpiralLab.Sirius3.UI.WinForms.MessageBox(
+                    "Prepare the multibeam pair before starting.", "MultiBeam", MessageBoxButtons.OK);
                 form.ShowDialog(this);
                 return;
             }
 
             var mode = RtcMultiBeamHelper.GetMode(multibeamPairIndex);
-            bool success = true;
+            if (mode == RtcMultiBeamHelper.MultiBeamModes.None)
+                return;
 
-            switch (mode)
+            var side = RtcMultiBeamHelper.GetPreperSide(multibeamPairIndex);
+            using (var form = new SpiralLab.Sirius3.UI.WinForms.MessageBox(
+                $"Do you want to start for {mode} ?", "MultiBeam", MessageBoxButtons.YesNo))
             {
-                case RtcMultiBeamHelper.MultiBeamModes.None:
-                    break;
-                case RtcMultiBeamHelper.MultiBeamModes.Head1:
-                    {
-                        var form = new SpiralLab.Sirius3.UI.WinForms.MessageBox(
-                            $"Do you want to start for {mode} ?",
-                            "MultiBeam",
-                            MessageBoxButtons.YesNo);
-                        if (DialogResult.Yes != form.ShowDialog(this))
+                if (form.ShowDialog(this) != DialogResult.Yes)
+                    return;
+            }
+
+            if (cleanupStarted || Disposing || IsDisposed || !RtcMultiBeamHelper.IsReady(multibeamPairIndex) ||
+                mode != RtcMultiBeamHelper.GetMode(multibeamPairIndex) ||
+                side != RtcMultiBeamHelper.GetPreperSide(multibeamPairIndex))
+                return;
+
+            try
+            {
+                bool useFirst = mode != RtcMultiBeamHelper.MultiBeamModes.Head2;
+                bool useSecond = mode != RtcMultiBeamHelper.MultiBeamModes.Head1;
+                var first = siriusEditorControl1.Marker;
+                var second = siriusEditorControl2.Marker;
+                if (useFirst && first?.Ready(siriusEditorControl1.Document) != true)
+                    return;
+                if (useSecond && second?.Ready(siriusEditorControl2.Document) != true)
+                    return;
+
+                if (cleanupStarted || Disposing || IsDisposed ||
+                    (useFirst && first != siriusEditorControl1.Marker) ||
+                    (useSecond && second != siriusEditorControl2.Marker))
+                    return;
+
+                bool success = true;
+
+                switch (mode)
+                {
+                    case RtcMultiBeamHelper.MultiBeamModes.None:
+                        break;
+                    case RtcMultiBeamHelper.MultiBeamModes.Head1:
+                        success &= await first.Start();
+                        break;
+                    case RtcMultiBeamHelper.MultiBeamModes.Head2:
+                        success &= await second.Start();
+                        break;
+                    case RtcMultiBeamHelper.MultiBeamModes.Both:
+                        if (!first.IsReady || !second.IsReady || first.IsError || second.IsError ||
+                            first.Document.IsSimulationWorking || second.Document.IsSimulationWorking)
                             return;
-                    }
-                    success &= await siriusEditorControl1.Marker?.Start();
-                    break;
-                case RtcMultiBeamHelper.MultiBeamModes.Head2:
-                    {
-                        var form = new SpiralLab.Sirius3.UI.WinForms.MessageBox(
-                            $"Do you want to start for {mode} ?",
-                            "MultiBeam",
-                            MessageBoxButtons.YesNo);
-                        if (DialogResult.Yes != form.ShowDialog(this))
-                            return;
-                    }
-                    success &= await siriusEditorControl2.Marker?.Start();
-                    break;
-                case RtcMultiBeamHelper.MultiBeamModes.Both:
-                    {
-                        var form = new SpiralLab.Sirius3.UI.WinForms.MessageBox(
-                            $"Do you want to start for {mode} ?",
-                            "MultiBeam",
-                            MessageBoxButtons.YesNo);
-                        if (DialogResult.Yes != form.ShowDialog(this))
-                            return;
-                    }
-                    var task1 = siriusEditorControl1.Marker?.Start();
-                    var task2 = siriusEditorControl2.Marker?.Start();
+
+                        var task1 = first.Start();
+                        Task<bool> task2;
+                        try { task2 = second.Start(); }
+                        catch (Exception error)
+                        {
+                            Trace.WriteLine(error);
+                            task2 = Task.FromResult(false);
+                        }
                     
-                    await Task.WhenAll(task1, task2); // 둘 다 끝날 때까지 대기
-                    bool result1 = await task1;
-                    bool result2 = await task2;
-                    success &= result1;
-                    success &= result2;
-                    break;
+                        var results = await Task.WhenAll(task1, task2); // 둘 다 끝날 때까지 대기
+                        success = results[0] && results[1];
+                        break;
+                }
+                if (!success)
+                    Trace.WriteLine($"Multibeam start failed for {mode}.");
+            }
+            catch (Exception error)
+            {
+                Trace.WriteLine(error);
             }
         }
 
         private async void BtnStop_Click(object sender, EventArgs e)
         {
+            if (cleanupStarted || setupFailed) return;
             var mode = RtcMultiBeamHelper.GetMode(multibeamPairIndex);
+            var first = siriusEditorControl1.Marker;
+            var second = siriusEditorControl2.Marker;
 
-            bool success = true;
-            switch (mode)
+            try
             {
-                case RtcMultiBeamHelper.MultiBeamModes.None:
-                    break;
-                case RtcMultiBeamHelper.MultiBeamModes.Head1:
-                    success &= await siriusEditorControl1.Marker?.Stop();
-                    break;
-                case RtcMultiBeamHelper.MultiBeamModes.Head2:
+                bool success = true;
+                switch (mode)
+                {
+                    case RtcMultiBeamHelper.MultiBeamModes.None:
+                        break;
+                    case RtcMultiBeamHelper.MultiBeamModes.Head1:
+                        success &= first != null && await first.Stop();
+                        break;
+                    case RtcMultiBeamHelper.MultiBeamModes.Head2:
+                        success &= second != null && await second.Stop();
+                        break;
+                    case RtcMultiBeamHelper.MultiBeamModes.Both:
+                        // Stop both heads even if one marker is missing or throws.
+                        var t1 = Task.FromResult(false);
+                        var t2 = Task.FromResult(false);
+                        try { if (first != null) t1 = first.Stop(); }
+                        catch (Exception error) { Trace.WriteLine(error); }
+                        try { if (second != null) t2 = second.Stop(); }
+                        catch (Exception error) { Trace.WriteLine(error); }
 
-                    success &= await siriusEditorControl2.Marker?.Stop();
-                    break;
-                case RtcMultiBeamHelper.MultiBeamModes.Both:
-                    var t1 = siriusEditorControl1.Marker?.Stop();
-                    var t2 = siriusEditorControl2.Marker?.Stop();
-
-                    await Task.WhenAll(t1, t2);
-
-                    bool result1 = await t1;
-                    bool result2 = await t2;
-                    success &= result1 && result2;
-                    break;
+                        var results = await Task.WhenAll(t1, t2);
+                        success = results[0] && results[1];
+                        break;
+                }
+                if (!success)
+                    Trace.WriteLine($"Multibeam stop failed for {mode}.");
+            }
+            catch (Exception error)
+            {
+                Trace.WriteLine(error);
             }
         }
 
         private void BtnReset_Click(object sender, EventArgs e)
         {
+            if (cleanupStarted || setupFailed) return;
             var mode = RtcMultiBeamHelper.GetMode(multibeamPairIndex);
-            bool success = true;
-
-            switch (mode)
+            var first = siriusEditorControl1.Marker;
+            var second = siriusEditorControl2.Marker;
+            try
             {
-                case RtcMultiBeamHelper.MultiBeamModes.None:
-                    break;
-                case RtcMultiBeamHelper.MultiBeamModes.Head1:
-                    success &= siriusEditorControl1.Marker.Reset();
-                    break;
-                case RtcMultiBeamHelper.MultiBeamModes.Head2:
-                    success &= siriusEditorControl2.Marker.Reset();
-                    break;
-                case RtcMultiBeamHelper.MultiBeamModes.Both:
-                    success &= siriusEditorControl1.Marker.Reset();
-                    success &= siriusEditorControl2.Marker.Reset();
-                    break;
+                bool success = true;
+
+                switch (mode)
+                {
+                    case RtcMultiBeamHelper.MultiBeamModes.None:
+                        break;
+                    case RtcMultiBeamHelper.MultiBeamModes.Head1:
+                        success &= first != null && first.Reset();
+                        break;
+                    case RtcMultiBeamHelper.MultiBeamModes.Head2:
+                        success &= second != null && second.Reset();
+                        break;
+                    case RtcMultiBeamHelper.MultiBeamModes.Both:
+                        try { success &= first != null && first.Reset(); }
+                        catch (Exception error) { Trace.WriteLine(error); success = false; }
+                        success &= second != null && second.Reset();
+                        break;
+                }
+                if (!success)
+                    Trace.WriteLine($"Multibeam reset failed for {mode}.");
+            }
+            catch (Exception error)
+            {
+                Trace.WriteLine(error);
             }
         }
     }

@@ -1,6 +1,6 @@
 # Coordinate Transformation & Matrix Stack User Manual
 
-> API reference: Sirius3 Core/UI 1.17.2 (public features)
+> Sirius3 Core/UI 1.18.0 API reference
 
 [English](MatrixStackUserManual.md) | [한국어](MatrixStackUserManual.koKR.md) | [All guides](README.md)
 
@@ -10,47 +10,36 @@
 Sirius3 uses a hierarchical coordinate-transformation system to manage complex marking paths efficiently and predictably.
 It is essential to separate and manage the flexible drawing placement at user (UI/Recipe) level and the physical adjustment at hardware (RTC/Scanner) level.
 
-## 2. MatrixStack (Software-level Transform)
+## 2. Compose and copy a MatrixStack4
 
-MatrixStack is a 4x4 linear stack in a Push/Pop mode similar to OpenGL.
+`IRtc.MatrixStack` applies software transforms without changing the recipe geometry. `MatrixStack4.ToResult` multiplies from the top of the stack down to its base. With row vectors, the most recently pushed transform acts first.
 
-[Specificities and advantages]
-- Layer Processing: In complex structures leading to parts > sub parts > individual designs, the coordinates of each step can be managed independently.
-- 3D Space Conversion: RTC hardware perfectly calculates the hard to handle 3D rotating (Roll, Pitch, Yaw) and rotating calculations in PC software unit.
-- Value of IRtc.MatrixStack: Without modifying the processing drawing (Entity) itself, you can immediately change the location and corner of the entire drawing by just pushing the row on the stack immediately before processing (e.g., useful in multi-range tray processing).
+```csharp
+using SpiralLab.Sirius3.Mathematics;
 
-## 3. Integration with the Offset Structure
+var stack = new MatrixStack4();
+stack.Push(new Offset(10, 0).ToMatrix);
+stack.Push(new Offset(0, 0) { AngleZ = 90 }.ToMatrix);
+var copy = new MatrixStack4(stack);
+var combined = copy.ToResult;
+copy.Pop();
+```
 
-Offset is a tool that helps users who are not familiar with linear math also intuitively manipulate the coordinates.
+In this example, the point (1, 0) rotates 90° about Z and then moves 10 mm along X, giving (10, 1). In Sirius3 1.18.0 both `new MatrixStack4(stack)` and `Clone()` retain the original order. Popping the copy leaves the original unchanged. With only the translation left, the copy maps (1, 0) to (11, 0).
 
-- Main properties: Translate (translation), AngleZ (rotation), Scale (scaling).
-- ToMatrix calculation: the numbers entered by the user are automatically converted into a 4x4 sequence in the `Scale -> RotateZ -> Translate` order.
-- Use: Loan the measurement values of the vision system (X, Y, Theta failure) to the Offset, and by making it `MatrixStack.Push(offset.ToMatrix)` it makes it easy to implement Part Displacement in real time.
+Pair every successful `Push` with `Pop`, using `finally` for temporary transforms. `Pop` returns `false` at the base. `Identity()` clears the stack and resets the base to the identity matrix, even if you supplied a different base at construction.
 
-## 4. RTC Internal Matrix (Hardware Internal Matrix)
+## 3. Apply an Offset
 
-The IRtc interface provides the properties `MatrixPrimaryInternal` (1 head) and `MatrixSecondaryInternal` (2 head).
-This is a sequence processed at the internal hardware level of the RTC controller.
+`Offset.ToMatrix` applies `Scale`, then `AngleZ` in degrees, then `Translate` in millimeters. If workpiece alignment is already supplied through marker offsets, applying the same transform to the entity or stack a second time displaces the path.
 
-[MatrixStack vs. Internal Matrix Difference]
-- MatrixStack (UI/PC): for the logical placement of the processing recipes. perform 4x4 conversion using the CPU/GPU resources of the PC.
-- Internal Matrix (hardware): Adjusts physical equipment conditions. The controller applies the configured transform and offset to its output coordinates.
+## 4. RTC internal matrices
 
-## 5. Best Practices
+`MatrixPrimaryInternal` and `MatrixSecondaryInternal` configure the controller-side transforms for the respective supported heads. Verify controller support and the machine's coordinate convention before changing them.
 
-To maximize processing accuracy and system performance, divide the roles as follows:
+## 5. Choose where to apply a transform
 
-[MatrixStack is recommended]
-- The layout of my objects, the placement of grouped parts.
-- Real-time orbit conversion by vision correction.
-
-[Internal Matrix is recommended - effective!]
-- Physical rotation adjustment of the scanner head: If the scanner head is installed with 90 or 180 degrees rotation on the device, you can set only the internal line without having to correct the software drawing.
-- Flip customization: If the converter’s move direction and the scanner axis are opposite during the MoF (Marking on the Fly) processing, it is the fastest and safest to reverse the axis in the hardware sequence.
-- Multi-head alignment: When aligning two scan heads to the same coordinate system, configure each head's Internal matrix independently to compensate for physical offsets.
-
-The conclusion
-Use MatrixStack for the logical layout of geometry. Use the RTC Internal Matrix for physical equipment alignment and hardware-specific rotation or axis reversal; this best matches the intended separation of responsibilities and reduces software processing.
+Use the software stack for group placement and repeated layouts. Keep physical head alignment in the machine configuration. Verify axis directions and the origin independently for each head, including the encoder direction for marking on the fly.
 
 ## Read the final position in order
 

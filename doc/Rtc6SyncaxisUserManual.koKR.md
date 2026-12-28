@@ -1,6 +1,6 @@
 # RTC6 syncAXIS(XL-SCAN) 설정 및 사용 가이드
 
-> API 기준: Sirius3 Core/UI 1.17.2 (공개 기능)
+> Sirius3 Core/UI 1.18.0 API 기준
 
 [English](Rtc6SyncaxisUserManual.md) | [한국어](Rtc6SyncaxisUserManual.koKR.md) | [전체 안내서](README.koKR.md)
 
@@ -77,11 +77,9 @@ SCANLAB이 제공한 고객용 `syncAXISConfig.xml`도 실제 장비와 대조�
 
 설치 Package의 해당 Version XML Schema와 syncAXIS Configurator를 사용해 문법, Tag, 단위와 범위를 확인합니다. XML이 Schema 검사를 통과해도 실제 Stage, Scanner, Laser의 정격과 일치한다는 뜻은 아닙니다. 장치 제조사의 사양과 실제 Wiring을 별도로 대조하십시오.
 
-## 4. Sirius3 폴더와 config_syncaxis.ini
+## 4. 편집기 설정
 
-공개 데모는 `SpiralLab.Sirius3.Config.SyncAxisPath` 아래에서 XML을 찾습니다. 기본값은 응용 프로그램 Base Directory의 `syncaxis` 폴더입니다.
-
-`demos/config_syncaxis.ini`의 핵심 항목은 다음과 같습니다.
+x64 [editor_syncaxis](../demos/editor_syncaxis/Form1.cs)는 실행 파일 옆의 [config_syncaxis.ini](../demos/config_syncaxis.ini)를 사용하도록 [공통 헬퍼](../demos/helper.cs)를 설정합니다. 0번 장치의 설정은 다음과 같습니다.
 
 ```ini
 [RTC0]
@@ -89,79 +87,50 @@ TYPE = SyncAxis
 CONFIG_XML = syncAXISConfig.xml
 ```
 
-`EditorHelper.CreateDevices`는 `CONFIG_XML` 값을 읽고 다음과 같이 경로를 조합합니다.
+헬퍼는 `SpiralLab.Sirius3.Config.SyncAxisPath` 아래에서 `CONFIG_XML`을 찾습니다. 기본 위치는 실행 폴더의 `syncaxis`입니다. XML에서 장비 구성, 동작 모드, 이동 한계와 보정 파일을 지정합니다. 장치 등록 전에 `CreateDevices`의 성공 여부를 확인하십시오. 폼은 등록된 스캐너, 레이저, 문서와 뷰로 `marker.Ready`를 확인하고 셋업 실패 시 종료합니다.
 
-```csharp
-string configXmlFilePath = Path.Combine(
-    SpiralLab.Sirius3.Config.SyncAxisPath,
-    configXmlFileName);
+## 5. 직접 초기화
 
-IRtc rtc = ScannerFactory.CreateRtc6SyncAxis(rtcId, configXmlFilePath);
-bool success = rtc.Initialize();
-```
+x64 [console_syncaxis_setup](../demos/console_syncaxis_setup/Program.cs)은 실행 폴더의 `syncaxis/syncAXISConfig.xml`을 직접 읽습니다. 편집기용 INI는 사용하지 않습니다. **초기화 전에 XML에서 SimulationMode를 true로 설정하십시오.** 나중의 모드 확인이나 메뉴 선택으로 최초 하드웨어 연결을 되돌릴 수 없습니다. 시뮬레이션에도 해당 USB 동글과 라이선스가 필요합니다.
 
-따라서 기본 배포 구조는 다음과 같습니다.
+다음 독립 실행 예제는 작업을 제출하지 않고 초기화 결과와 적용된 모드를 확인합니다.
 
-```text
-Application.exe
-config_syncaxis.ini
-syncaxis/
-  syncAXISConfig.xml
-  Tools/
-    syncAXIS_Viewer/
-```
-
-INI는 어떤 XML을 선택할지 알려주고, 실제 Stage·Scanner·Laser 구성과 안전 Limit은 XML이 정의합니다.
-
-## 5. 직접 생성과 초기화
-
-`demos/console_syncaxis_setup/Program.cs`는 `EditorHelper`를 사용하지 않고 `Rtc6SyncAxis`를 직접 만드는 예입니다.
-
-이 예를 실행하기 전에 XML에 `SimulationMode=true`를 지정합니다. Initialize 이후의 모드 변경으로 최초 하드웨어 연결을 되돌릴 수는 없습니다.
+이 예제는 유효한 라이선스가 있을 때만 계속 실행합니다. `Core.Initialize()`가 `false`를 반환하면 평가 모드로 초기화된 상태이므로 종료 전에 `Core.Cleanup()`을 한 번 호출합니다.
 
 ```csharp
 using System;
 using System.IO;
 using SpiralLab.Sirius3.Scanner;
-using SpiralLab.Sirius3.Scanner.Rtc;
+using SpiralLab.Sirius3.Scanner.Rtc.SyncAxis;
 
-bool coreInitialized = false;
-Rtc6SyncAxis rtc = null;
+if (!SpiralLab.Sirius3.Core.IsRunningPlatform64)
+    throw new PlatformNotSupportedException("syncAXIS requires x64.");
+
+string xml = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "syncaxis", "syncAXISConfig.xml");
+if (!File.Exists(xml))
+    throw new FileNotFoundException("Missing syncAXIS configuration.", xml);
+
+if (!SpiralLab.Sirius3.Core.Initialize())
+{
+    SpiralLab.Sirius3.Core.Cleanup();
+    throw new InvalidOperationException("이 예제에는 유효한 라이선스가 필요합니다.");
+}
 
 try
 {
-    coreInitialized = SpiralLab.Sirius3.Core.Initialize();
-    if (!coreInitialized)
-        throw new InvalidOperationException("Sirius3 초기화 실패");
-
-    if (!SpiralLab.Sirius3.Core.IsRunningPlatform64)
-        throw new PlatformNotSupportedException("syncAXIS는 x64 Runtime이 필요합니다.");
-
-    string xml = Path.Combine(
-        AppDomain.CurrentDomain.BaseDirectory,
-        "syncaxis",
-        "syncAXISConfig.xml");
-
-    if (!File.Exists(xml))
-        throw new FileNotFoundException("syncAXIS 설정 파일을 찾을 수 없습니다.", xml);
-
-    rtc = ScannerFactory.CreateRtc6SyncAxis(0, xml);
-    if (!rtc.Initialize())
-        throw new InvalidOperationException("syncAXIS 초기화 실패");
-
-    // Initialize 전에 XML에 SimulationMode=true를 지정해야 합니다.
-    if (!rtc.CtlSimulationMode(true))
-        throw new InvalidOperationException("Simulation Mode 전환 실패");
+    using (Rtc6SyncAxis rtc = ScannerFactory.CreateRtc6SyncAxis(0, xml))
+    {
+        if (!rtc.Initialize() || !rtc.IsSimulationMode)
+            throw new InvalidOperationException("Check syncAXIS initialization and simulation mode.");
+    }
 }
 finally
 {
-    rtc?.Dispose();
-    if (coreInitialized)
-        SpiralLab.Sirius3.Core.Cleanup();
+    SpiralLab.Sirius3.Core.Cleanup();
 }
 ```
 
-`Initialize()`는 XML을 읽고 Native Configuration Handle을 만들며 Callback과 내부 상태를 준비합니다. 성공 반환은 XML을 읽고 Software Instance를 만들었다는 뜻입니다. Hardware 안전, Calibration 품질 또는 실제 가공 완료를 증명하지 않습니다.
+전체 콘솔 예제에서는 스캐너 주파수, 속도, 가상 레이저 및 출력의 초기화 결과도 확인합니다. 예제는 스캐너보다 먼저 레이저를 해제합니다. 초기화 성공과 별개로 보정 정확도와 장비 운전 승인 여부를 확인하십시오.
 
 ## 6. Simulation을 먼저 실행합니다
 
@@ -253,7 +222,7 @@ Create는 ScannerOnly H 하나를 만들고 선택한 행·열·간격으로 `IM
 
 #### 헤드별 CT5 API
 
-1.17.2의 `IRtcSyncAxis.CtlLoadCorrectionFile(ScanDevices, CorrectionTables, string)`은
+1.18.0의 `IRtcSyncAxis.CtlLoadCorrectionFile(ScanDevices, CorrectionTables, string)`은
 XML에 지정된 스캔 헤드와 보정 슬롯을 대상으로 합니다. `ScanDevices` 인수가
 없는 기존 오버로드는 계속 `ScanDevice1`을 대상으로 합니다. 초기화된 유휴 상태에서
 대기 중인 리스트가 없을 때 사용합니다. 기존 CT5 파일을 지정하고 호출 중에는
@@ -280,27 +249,25 @@ XML을 별도로 수정하지 마십시오.
 
 Hardware 초기화는 먼저 통신과 Reference Run을 확인하고, 그 다음 Laser 신호, ScannerOnly, StageOnly, StageAndScanner 순서로 범위를 넓히는 것이 안전합니다. 처음부터 넓은 복합 경로를 실행하지 마십시오.
 
-## 8. console_syncaxis_setup 메뉴와 검증 항목
+## 8. 콘솔 메뉴
 
-| 키 | 데모 동작 | 사용 목적 |
-|---|---|---|
-| `S` | Busy, NoError 및 내부 Error 조회 | 초기화와 Job 상태 확인 |
-| `R` | `CtlReset()` | 오류 원인을 제거한 뒤 상태 Reset |
-| `J` | `CtlSimulationMode(true)` | Simulation Mode 전환 |
-| `H` | `CtlSimulationMode(false)` | 승인된 셋업에서만 Hardware Mode 전환 |
-| `F` / `U` | Follow / Unfollow | Stage 추종 방식 확인 |
-| `V` | syncAXIS Viewer 실행 | Simulation 결과 확인 |
-| `C` | 마지막 Job Characteristic 출력 | Scanner/Stage 동특성 Limit 확인 |
-| `O` | Scanner와 Stage를 원점으로 이동 | Hardware Mode에서는 실제 축 이동 |
-| `F1`~`F3` | 사각형: ScannerOnly / StageOnly / 복합 | Motion Type별 경로 검증 |
-| `F4`~`F6` | 원: ScannerOnly / StageOnly / 복합 | Arc와 Motion Type 검증 |
-| `F7` | Scanner Calibration Pattern | Scan Head Field 보정용 Pattern |
-| `F8` | Laser Delay Pattern | `LaserSwitchOffsetTime`, `LaserPreTriggerTime` 최적화 |
-| `F9` | Scanner/Stage Calibration 비교 | Circle과 Cross Grid의 정적 정확도 확인 |
-| `F10` | System Delay Pattern | Scanner와 Stage 동기 지연 확인 |
-| `Esc` | `CtlAbort()` | 긴급 중단 요청. 장비의 독립 Emergency Stop을 대신하지 않음 |
+| 키 | 동작 |
+|---|---|
+| `G` | Busy, NoError와 컨트롤러 내부 오류를 조회합니다. |
+| `R` | 오류 원인을 해결한 후 리셋을 요청합니다. |
+| `S` | `CtlSimulationMode(true)`로 시뮬레이션 모드를 요청합니다. |
+| `H` | `CtlSimulationMode(false)`로 하드웨어 모드를 요청합니다. |
+| `F` / `U` | Follow / Unfollow 모션을 선택합니다. |
+| `V` | 현재 시뮬레이션 파일을 Viewer에서 엽니다. 파일이 없으면 오류를 표시합니다. |
+| `C` | 이력이 있으면 마지막 작업의 특성을 조회합니다. |
+| `O` | 스캐너와 스테이지의 원점 이동을 요청합니다. |
+| `F1`~`F3` | 스캐너 단독, 스테이지 단독, 복합 모션으로 사각형을 그립니다. |
+| `F4`~`F6` | 스캐너 단독, 스테이지 단독, 복합 모션으로 원을 그립니다. |
+| `F7` / `F8` | 스캐너 보정 / 레이저 타이밍 패턴을 실행합니다. |
+| `F9` / `F10` | 보정 확인 / 시스템 지연 패턴을 실행합니다. |
+| `Esc` / `Q` | 중단 요청 / 콘솔 종료입니다. |
 
-`O`, `F1`~`F10`, `H`는 Hardware Mode에서 실제 Stage, Scanner와 Laser를 제어할 수 있습니다. 코드를 읽거나 UI에 키가 표시된다는 이유만으로 실행하지 마십시오.
+명령을 요청할 때마다 적용된 모드와 상태를 확인하십시오. 하드웨어 모드에서는 실제 움직임과 발진이 발생할 수 있습니다. 콘솔의 중단 키는 프로그램이 입력을 읽고 있을 때만 작동합니다. 독립적인 장비 비상 정지 장치를 갖추십시오.
 
 ## 9. 권장 최적화 순서
 

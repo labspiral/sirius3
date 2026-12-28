@@ -35,6 +35,8 @@ namespace Demos
     /// </summary>
     public partial class Form1 : Form
     {
+        private bool initializationFailed;
+
         // Counter for created views
         // 생성된 뷰 개수 카운터
         static int viewCounts = 0;
@@ -45,10 +47,6 @@ namespace Demos
         /// </summary>
         public Form1()
         {
-            // Initialize SIRIUS3 library
-            // SIRIUS3 라이브러리 초기화
-            SpiralLab.Sirius3.Core.Initialize();
-
             InitializeComponent();
             this.Load += Form1_Load;
             bool closeAfterCleanup = false;
@@ -58,7 +56,7 @@ namespace Demos
                 if (closeAfterCleanup) return;
                 e.Cancel = true;
                 if (cleanupStarted) return;
-                var dlgResult = MessageBox.Show(this, $"Do you really want to terminate program ?", "WARNING", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
+                var dlgResult = initializationFailed ? DialogResult.Yes : MessageBox.Show(this, $"Do you really want to terminate program ?", "WARNING", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
                 if (dlgResult != DialogResult.Yes)
                 {
                     // is marker need to abort ?
@@ -77,13 +75,11 @@ namespace Demos
 
                     // Dispose document
                     // 문서 해제
+                    foreach (var viewer in OwnedForms)
+                        viewer.Close();
                     var doc = siriusEditorControl1.Document;
                     siriusEditorControl1.Document = null;
                     doc?.Dispose();
-
-                    // Clean up SIRIUS3 library
-                    // SIRIUS3 라이브러리 정리
-                    SpiralLab.Sirius3.Core.Cleanup();
                 }
                 catch (Exception exception)
                 {
@@ -105,7 +101,7 @@ namespace Demos
                 dynamicForm.SuspendLayout();
                 dynamicForm.AutoScaleDimensions = new System.Drawing.SizeF(96F, 96F);
                 dynamicForm.AutoScaleMode = System.Windows.Forms.AutoScaleMode.Dpi;
-                dynamicForm.Font = new System.Drawing.Font("Segoe UI", 8.25F, System.Drawing.FontStyle.Regular, System.Drawing.GraphicsUnit.Point, ((byte)(0)));
+                dynamicForm.Font = Font;
                 dynamicForm.Text = "ViewerControl - (c)SpiralLab";
                 dynamicForm.Size = new Size(800, 600);
                 dynamicForm.StartPosition = FormStartPosition.WindowsDefaultLocation;
@@ -120,7 +116,8 @@ namespace Demos
                 dynamicForm.Controls.Add(viewerControl);
                 dynamicForm.ResumeLayout(false);
                 dynamicForm.TopLevel = true;
-                dynamicForm.Show();
+                dynamicForm.FormClosed += (sender, args) => viewerControl.Document = null;
+                dynamicForm.Show(this);
             };
 
             // Attach test case handlers
@@ -216,7 +213,14 @@ namespace Demos
         {
             // Create devices
             // 장치 생성
-            EditorHelper.CreateDevices(out IRtc rtc, out ILaser laser, out IDInput dInExt1, out IDInput dInLaserPort, out IDOutput dOutExt1, out IDOutput dOutExt2, out IDOutput dOutLaserPort, out IPowerMeter powerMeter, out IMarker marker);
+            if (!EditorHelper.CreateDevices(out IRtc rtc, out ILaser laser, out IDInput dInExt1, out IDInput dInLaserPort, out IDOutput dOutExt1, out IDOutput dOutExt2, out IDOutput dOutLaserPort, out IPowerMeter powerMeter, out IMarker marker))
+            {
+                initializationFailed = true;
+                System.Windows.Forms.MessageBox.Show(this, "Device or marker initialization failed. Check the configuration and log.",
+                    "Sirius3", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                Close();
+                return;
+            }
 
             // Register devices to control
             // 컨트롤에 장치 등록
@@ -224,7 +228,14 @@ namespace Demos
 
             // Ready marker
             // 마커 준비
-            marker.Ready(siriusEditorControl1.Document, siriusEditorControl1.View, rtc, laser, powerMeter);
+            if (!marker.Ready(siriusEditorControl1.Document, siriusEditorControl1.View, rtc, laser, powerMeter))
+            {
+                initializationFailed = true;
+                System.Windows.Forms.MessageBox.Show(this, "Device or marker initialization failed. Check the configuration and log.",
+                    "Sirius3", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                Close();
+                return;
+            }
         }
   
 

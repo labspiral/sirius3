@@ -24,13 +24,17 @@ namespace Demos
             Thread.CurrentThread.CurrentCulture = cultureInfo;
             Thread.CurrentThread.CurrentUICulture = cultureInfo;
 
+            // The application owns Core. The form owns the editor and its devices.
+            // 앱에서 Core를 관리하고 폼에서 편집기와 장치를 관리합니다.
             SpiralLab.Sirius3.Core.Initialize();
-
-
-            Application.Run(new Form1());
-
-
-            SpiralLab.Sirius3.Core.Cleanup();
+            try
+            {
+                Application.Run(new Form1());
+            }
+            finally
+            {
+                SpiralLab.Sirius3.Core.Cleanup();
+            }
         }
     }
 }

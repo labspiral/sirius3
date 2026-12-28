@@ -1,6 +1,6 @@
 # IDocument & Recipe Management User Manual
 
-> API 기준: Sirius3 Core/UI 1.17.2 (공개 기능)
+> Sirius3 Core/UI 1.18.0 API 기준
 
 [English](DocumentUserManual.md) | [한국어](DocumentUserManual.koKR.md) | [전체 안내서](README.koKR.md)
 
@@ -44,50 +44,40 @@ editorControl.Document = null;
 document.Dispose();
 ```
 
-같은 Document를 여러 WinForms Control에서 사용할 때는 모두 같은 UI Thread에서 다루십시오. 한 Control에서 시뮬레이션이나 편집 중인 Document를 다른 Thread에서 동시에 변경하면 안 됩니다. 실제 가공 기능이 필요하면 Control의 `Marker`도 등록하고, Document를 열거나 구조를 크게 변경한 뒤 `Marker.Ready(document)`를 다시 호출합니다.
+### 여러 문서 사이 전환
+
+같은 문서를 공유하는 컨트롤은 같은 UI 스레드에서 사용합니다. 전환 전에 [시뮬레이션](SimulationUserManual.koKR.md)을 중지하고 가공 작업이 끝날 때까지 기다립니다. [editor_document](../demos/editor_document/Form1.cs)에서는 원래 문서와 두 샘플 문서를 유지하면서 표시할 문서를 전환합니다.
+
+1. 대상 문서에 활성 페이지와 레이어가 있는지 확인하고 `ActRegen()`이 성공해야 다음 단계로 진행합니다.
+2. 문서를 편집기에 할당한 뒤 `editor.Document`가 해당 문서를 참조하는지 확인합니다. `marker.Ready(document)`가 성공하면 뷰어에도 같은 문서를 연결합니다.
+3. 준비에 실패하면 이전 문서를 다시 연결하고 마커를 준비합니다. 준비에 성공할 때까지 가공과 마커 미리보기를 시작하지 않습니다. 종료할 때는 두 컨트롤에서 문서를 분리한 다음 각 문서를 해제합니다.
 
 ## 3. console_document 데모 흐름
 
-공개 `demos/console_document/Program.cs`는 UI 편집기 없이 Document API를 사용하는 과정과, 같은 Document를 필요할 때 Viewer 또는 Editor에 연결하는 과정을 함께 보여줍니다.
+[console_document 데모](../demos/console_document/Program.cs)는 콘솔, 뷰어, 편집기에서 한 문서를 공유합니다. `EditorHelper.CreateDevices`와 최초 `marker.Ready(document, null, rtc, laser, powerMeter)`의 성공 여부를 확인한 뒤 Data Matrix와 해치를 적용한 텍스트를 만들고 펜을 설정합니다.
 
-1. `Core.Initialize()`를 호출합니다.
-2. `DocumentFactory.CreateDefault()`로 기본 Document를 만들고 `OnAfterOpen`, `OnAfterSave` Event를 연결합니다.
-3. `EditorHelper.CreateDevices(...)`로 RTC, Laser, DIO, PowerMeter, Marker를 만들고 `marker.Ready(document, null, rtc, laser, powerMeter)`로 등록합니다.
-4. `EntityFactory`로 Data Matrix를 만들고 `EntitySiriusText`와 Hatch를 구성한 뒤 `document.ActAdd(entity)`로 추가합니다.
-5. 모든 Entity를 추가한 뒤 `document.ActRegen()`을 호출합니다.
-6. `FindByEntityPenColor`와 `FindByLayerPenColor`로 Pen을 찾아 출력, 속도, Raster, Sky Writing, Variable Polygon Delay 값을 설정합니다.
-7. `ActOpen`, `ActSave`로 `.sirius3` 파일을 처리합니다. 파일을 연 뒤에는 `ActRegen()`과 `marker.Ready(document)`를 다시 실행합니다.
-8. 사용자가 Viewer를 선택하면 `ViewerControl.Document = document`, Editor를 선택하면 `EditorControl.Document = document`로 같은 Document를 할당합니다.
-9. 실제 가공 전 `marker.Reset()`, `marker.Ready(document)`, `marker.Start()` 순서로 실행합니다.
-10. 종료할 때 Marker를 중지하고 장치, Document, Core 순서로 정리합니다.
+- **3 / 4**로 `.sirius3` 파일을 열거나 저장합니다. 열 때는 `ActOpen`, `ActRegen`, `marker.Ready(document)`가 모두 성공해야 합니다. 실패하면 이전 도면이 보일 수 있으므로 정상 문서를 다시 연 뒤 가공합니다.
+- **V / E**로 같은 문서를 뷰어나 편집기에서 엽니다. 창을 닫으면 콘솔로 돌아갑니다.
+- **1**로 활성 페이지 가공을 요청합니다. 문서 재생성, 마커 리셋과 준비, 마커 상태와 할당 문서를 확인한 뒤 `marker.Start(page)`를 호출합니다. 페이지를 생략하면 기본값은 `Page1`입니다.
+- **2 / Q**로 중지하거나 종료합니다. 가공 중에도 키 입력을 받도록 시작 작업을 보관합니다. 중지 대기 시간이 지나도 작업이 진행 중일 수 있습니다. 완료 후 이벤트를 해제하고 마커, 장치, 문서를 차례로 정리합니다. 마지막에 `Core.Cleanup()`을 호출합니다.
 
-다음은 데모의 핵심 부분을 줄인 예입니다.
+다음은 Sirius3 초기화 후 문서를 표시하는 예제입니다. 폼이 뷰어를 소유하며 문서보다 먼저 해제됩니다.
 
 ```csharp
-IDocument document = DocumentFactory.CreateDefault();
-
+using var document = DocumentFactory.CreateDefault();
 var entity = EntityFactory.CreateDataMatrix(
-    "0123456789",
-    EntityBarcode2DBase.Barcode2DCells.Dots,
-    10,
-    10);
+    "0123456789", EntityBarcode2DBase.Barcode2DCells.Dots, 10, 10);
 entity.PenColor = SpiralLab.Sirius3.UI.Config.EntityPenColors[0];
-document.ActAdd(entity);
-document.ActRegen();
+if (!document.ActAdd(entity) || !document.ActRegen())
+    throw new InvalidOperationException("Could not prepare the sample geometry.");
 
-using (var form = new Form { Text = "Sirius3 Viewer" })
-using (var viewer = new ViewerControl { Dock = DockStyle.Fill })
-{
-    viewer.Document = document;
-    form.Controls.Add(viewer);
-    form.ShowDialog();
-    viewer.Document = null;
-}
-
-document.Dispose();
+using var form = new Form { Text = "Sirius3 Viewer" };
+var viewer = new ViewerControl { Dock = DockStyle.Fill };
+form.Controls.Add(viewer);
+viewer.Document = document;
+form.ShowDialog();
+viewer.Document = null;
 ```
-
-데모는 Viewer와 Editor Form을 차례로 열어 개념을 보여줍니다. 일반 WinForms 제품에서는 하나의 기본 `Application.Run(...)` Message Loop 안에서 Control을 배치하고 `Show` 또는 `ShowDialog`를 사용하십시오.
 
 ## 4. Page
 
@@ -130,9 +120,9 @@ PropertyGrid에서 개체를 선택하면 개체 속성과 연결된 펜을 확�
 
 ## 8. 파일과 가져오기
 
-- `ActNew`: 새 문서와 기본 Layer 생성
+- `ActNew`는 현재 문서와 실행 취소 기록을 초기화합니다. 기존 레시피를 먼저 저장합니다.
 - `ActOpen`, `ActSave`: `.sirius3` 레시피 열기/저장
-- `ActImport`: SVG, DXF/DWG, HPGL/PLT, Gerber/Excellon, G-code/NGC, 이미지와 STL/OBJ/PLY/STP·STEP/3MF 메쉬 가져오기
+- `ActImport`는 SVG, DXF/DWG, HPGL/PLT, Gerber/Excellon, G-code/NGC, 래스터 이미지, PDF 페이지, STL/OBJ/PLY/STP·STEP/3MF 메시를 현재 문서에 추가합니다.
 
 `UI.Config.ImportMergeDistance`는 벡터 경로의 가까운 끝점을 연결하는 공통 허용 거리입니다. 너무 크면 관련 없는 경로가 합쳐질 수 있으므로 도면 단위와 실제 간격을 기준으로 정하십시오.
 
@@ -182,7 +172,7 @@ MatrixStack과 Marker Offset은 가공 단계에서 추가로 적용됩니다. �
 
 Document를 직접 생성한 코드는 더 이상 사용하지 않을 때 `Dispose()`를 호출해야 합니다. 연결한 View와 Device의 종료 책임은 각각을 만든 코드가 명확히 관리하십시오.
 
-## 12. 1.15.0의 UI 호스트 종료
+## 12. UI 호스트 종료
 
 편집기의 `DisposeDevices()`는 이제 `Task`를 반환합니다. UI Dispatcher가 유효한 동안 등록된 Remote/MCP 작업을 정리하도록 편집기나 Document를 해제하기 전에 완료를 기다립니다. 별도 소유 서버는 먼저 `DisposeAsync()`를 호출하고 기다립니다. 공유 Document는 다른 Viewer에서 연결을 해제한 후 한 번만 폐기합니다. 이 과정이 끝난 뒤 Application에서 `Core.Cleanup()`을 호출합니다. 종료 이벤트 패턴은 [WinForms](WinForms.koKR.md)와 [WPF](WPF.koKR.md)를 참고합니다.
 

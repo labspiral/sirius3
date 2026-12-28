@@ -1,6 +1,6 @@
 # SpiralLab.Sirius3.Config 설정 가이드
 
-> API 기준: Sirius3 Core/UI 1.17.2 (공개 기능)
+> Sirius3 Core/UI 1.18.0 API 기준
 
 [English](Sirius3ConfigUserManual.md) | [한국어](Sirius3ConfigUserManual.koKR.md) | [전체 안내서](README.koKR.md)
 
@@ -9,6 +9,8 @@
 `SpiralLab.Sirius3.Config`는 Core 라이브러리 전체에 적용되는 정적 설정을 제공합니다. 로그, 파일 경로, 좌표 계산, RTC 계측, PowerMap처럼 UI와 관계없이 장치 및 가공 동작에 영향을 주는 값이 이 클래스에 모여 있습니다.
 
 경로와 로그 정책은 가능하면 `Core.Initialize()` 전에 지정하십시오. 가공 중에 값을 바꾸면 이미 생성된 장치나 계산 결과에는 반영되지 않을 수 있습니다.
+
+이 예제는 유효한 라이선스가 있을 때만 계속 실행합니다. `Core.Initialize()`가 `false`를 반환하면 평가 모드로 초기화된 상태이므로 종료 전에 `Core.Cleanup()`을 한 번 호출합니다. 라이선스가 유효하면 아래의 전체 초기화 예제처럼 사용을 마친 뒤 `finally`에서 정리합니다.
 
 ```csharp
 using CoreConfig = SpiralLab.Sirius3.Config;
@@ -19,11 +21,14 @@ CoreConfig.PowerMapPath = @"D:\SiriusData\PowerMap";
 CoreConfig.IsLogToConsole = true;
 CoreConfig.LogMaxArchiveDays = 30;
 
-bool initialized = SpiralLab.Sirius3.Core.Initialize(
+bool licensed = SpiralLab.Sirius3.Core.Initialize(
     minLogLevel: "Information",
     maxLogArchiveDays: CoreConfig.LogMaxArchiveDays);
-if (!initialized)
-    throw new InvalidOperationException("Sirius3 초기화에 실패했습니다.");
+if (!licensed)
+{
+    SpiralLab.Sirius3.Core.Cleanup();
+    throw new InvalidOperationException("이 예제에는 유효한 라이선스가 필요합니다.");
+}
 ```
 
 `Config`는 정적 설정 클래스이므로 인스턴스를 만들어 값을 보관하는 용도가 아닙니다. `SpiralLab.Sirius3.UI.Config`와 이름이 같으므로 위 예제처럼 별칭을 사용하면 코드의 의미가 분명해집니다.
@@ -39,26 +44,39 @@ if (!initialized)
 
 | 설정 | 기본값 | 설명과 적용 시점 |
 |---|---:|---|
-| `MaxLogItems` | `10,000` | WinForms 로그 컨트롤이 화면에 유지할 최대 항목 수입니다. 파일 로그 보관량과는 다릅니다. |
+| `MaxLogItems` | `10,000` | WinForms 및 WPF [로그 컨트롤](LogUserManual.koKR.md)의 표시 항목 수 제한입니다. 양수로 지정합니다. 파일 보관 기간은 별도로 설정합니다. |
 | `IsLogEnable` | `true` | Sirius3 내부 로그 발생 여부입니다. 문제 분석을 위해 운영 환경에서도 유지하는 편이 좋습니다. |
 | `IsLogToConsole` | `true` | 콘솔 출력 여부입니다. GUI 응용 프로그램에서는 필요에 따라 끌 수 있습니다. |
 | `LogMaxArchiveDays` | `90`일 | 보관 로그의 최대 유지 기간입니다. `Core.Initialize`의 인수로 같은 정책을 전달하십시오. |
-| `MinimumLogLevel` | `Core.Initialize`에서 결정 | 현재 최소 로그 수준을 나타냅니다. 외부에서 직접 설정하는 값이 아닙니다. |
+| `MinimumLogLevel` | 초기화 전 `null`, 초기화 기본값 `"Debug"` | 읽기 전용입니다. `Core.Initialize`가 `minLogLevel`로 이 값을 정하고 `maxLogArchiveDays`로 `LogMaxArchiveDays`를 설정합니다. |
 | `OnLogged` | 이벤트 | 새 로그의 `LogLevel`과 메시지를 응용 프로그램으로 전달합니다. |
 
 ```csharp
-CoreConfig.OnLogged += (level, message) =>
+using System;
+using Microsoft.Extensions.Logging;
+using CoreConfig = SpiralLab.Sirius3.Config;
+
+static void WriteLog(LogLevel level, string message)
 {
-    // UI에 반영할 때는 해당 UI 스레드로 전환합니다.
     Console.WriteLine($"[{level}] {message}");
-};
+}
+
+CoreConfig.OnLogged += WriteLog;
+try
+{
+    SpiralLab.Sirius3.Logger.Log(LogLevel.Information, "Editor initialized.");
+}
+finally
+{
+    CoreConfig.OnLogged -= WriteLog;
+}
 ```
 
 장치 초기화 실패를 분석할 때는 마지막 Error만 보지 말고 바로 앞의 Information과 Warning도 함께 보존하십시오. 반복되는 프레임·포인트 단위 로그를 직접 추가하면 성능과 파일 크기에 영향을 줄 수 있습니다.
 
 ## 4. 파일과 도구 경로
 
-지정하지 않은 경로는 `AppDomain.CurrentDomain.BaseDirectory` 아래의 기본 폴더를 사용합니다. 서비스, Visual Studio, 배포 프로그램은 실행 기준 폴더가 다를 수 있으므로 제품에서는 절대 경로 사용을 권장합니다.
+기본 경로는 `AppDomain.CurrentDomain.BaseDirectory`를 기준으로 합니다. 서비스나 실행 위치가 다른 호스트에서는 절대 경로를 권장합니다. `CorrectionPath` 또는 `SyncAxisPath`를 나중에 변경해도 아래 도구 경로는 다시 계산되지 않습니다. 도구를 옮겼다면 각 실행 파일의 경로를 직접 지정합니다. `SyncAxisSimulateFilePath`도 `LogPath`와 별도 설정입니다.
 
 | 설정 | 기본 하위 경로 | 용도 |
 |---|---|---|
@@ -143,21 +161,22 @@ try
     CoreConfig.RecipePath = @"D:\SiriusData\Recipe";
     CoreConfig.ScriptPath = @"D:\SiriusData\Script";
 
-    coreInitialized = SpiralLab.Sirius3.Core.Initialize("Information", 30);
-    if (!coreInitialized)
-        throw new InvalidOperationException("Sirius3 초기화 실패");
+    bool licensed = SpiralLab.Sirius3.Core.Initialize("Information", 30);
+    coreInitialized = true;
+    if (!licensed)
+        throw new InvalidOperationException("이 예제에는 유효한 라이선스가 필요합니다.");
 
     // RTC, Laser, DIO, PowerMeter, Marker를 생성하고 사용합니다.
 }
 finally
 {
-    // 생성한 장치와 문서를 먼저 Dispose합니다.
+    // try 블록을 벗어나기 전에 장치와 문서 정리를 완료합니다.
     if (coreInitialized)
         SpiralLab.Sirius3.Core.Cleanup();
 }
 ```
 
-`Core.Initialize()`가 성공한 경우에만 대응하는 `Core.Cleanup()`을 호출하십시오. 장치와 문서는 해당 객체의 `Dispose()`를 먼저 호출한 뒤 Core를 종료하는 순서가 안전합니다.
+`Core.Initialize()`가 예외 없이 반환될 때마다 `Core.Cleanup()`을 한 번 호출합니다. UI 호스트는 UI 스레드에서 `await editor.DisposeDevices()`를 완료하고 컨트롤을 해제합니다. 모든 뷰어의 연결이 해제되면 호스트가 소유한 문서를 한 번씩 해제합니다. 창이 종료된 뒤 응용 프로그램에서 `Core.Cleanup()`을 호출합니다. 전체 순서는 [WinForms](WinForms.koKR.md)와 [WPF](WPF.koKR.md)를 참고하십시오.
 
 ## 10. 변경값 기록 권장사항
 

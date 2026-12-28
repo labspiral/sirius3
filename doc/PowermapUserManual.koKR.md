@@ -1,6 +1,6 @@
 # 레이저 파워 매핑 및 보정 사용자 매뉴얼
 
-> API 기준: Sirius3 Core/UI 1.17.2 (공개 기능)
+> Sirius3 Core/UI 1.18.0 API 기준
 
 [English](PowermapUserManual.md) | [한국어](PowermapUserManual.koKR.md) | [전체 안내서](README.koKR.md)
 
@@ -115,6 +115,10 @@ loaded.IsLookUpEnable = true;
 로드는 애플리케이션의 현재 전역 보간 모드를 유지하며 테이블에서 곡선을 다시 만들고 기본 최소 X 선택 정책을 사용합니다. 애플리케이션은 `.map` 파일과 별도로 전역 보간 모드를 설정해야 합니다.
 
 로드에 실패하면 기존 테이블과 실행 중 설정은 유지됩니다. 맵이 동작 중이지 않을 때 저장하거나 로드합니다.
+
+### 데모의 보정표 불러오기
+
+[공통 헬퍼](../demos/helper.cs)는 0번 장치의 경우 `[LASER0]`에서 `POWERMAP_ENABLE`과 `POWERMAP_FILE`을 읽습니다. 기능이 활성화되면 `SpiralLab.Sirius3.Config.PowerMapPath`에서 파일을 찾습니다. 존재하는 파일을 열지 못하면 장치 생성이 실패합니다. 파일이 없으면 불러오기를 건너뛰어 새 맵에 측정값이 없는 상태가 됩니다. 보정 사용 전에 필요한 카테고리와 조회 결과를 확인하십시오. 초기화 성공이나 활성화 플래그만으로 보정값 로드를 확인할 수 없습니다.
 
 ## 8. 1:1 리셋과 측정 주의사항
 

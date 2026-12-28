@@ -1,6 +1,6 @@
 # Text Entities User Manual
 
-> API reference: Sirius3 Core/UI 1.17.2 (public features)
+> Sirius3 Core/UI 1.18.0 API reference
 
 [English](TextUserManual.md) | [한국어](TextUserManual.koKR.md) | [All guides](README.md)
 
@@ -145,7 +145,7 @@ Windows outline text can be filled with HatchLine/HatchPolygon. Sirius text need
 
 Text geometry, character layout and hatch results regenerate together. Original/local dimensions differ from model-transformed and accumulated world dimensions. Parent transforms and marker offsets affect the final machining coordinates; camera zoom does not change geometry.
 
-The text families implement IClippable. Outline text produces independent clipped vector geometry, while ImageText uses raster clipping that retains sample positions. Document ActClip adopts results with Undo/Redo; it does not turn every result back into dynamically converted text. See [clipping](ClippingUserManual.md).
+Text entities implement `IClippable`. `IDocument.ActClip` adds independent vector geometry for outline text. For `EntityImageText`, the result is an `EntityImage`. Version 1.18.0 preserves the original sample positions even when the rendered text determines the raster width. Finish any dynamic conversion and check `ActRegen()` before clipping. Editing the source string later does not update the clipped tiles. See [clipping](ClippingUserManual.md).
 
 ## 9. Editing and checking results
 

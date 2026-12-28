@@ -98,17 +98,17 @@ OxyPlot
               in Debug- und Release-WPF-Builds eingebettet. Die SCANLAB-
               Werkzeugdatei wird gesondert behandelt.
 
-Be.Windows.Forms.HexBox 1.6.1 / 2.1.0, MQTTnet 3.1.2 / 5.1.0.1559,
+Be.Windows.Forms.HexBox 1.6.1 / 2.1.0, MQTTnet 4.3.7.1207 / 5.2.0.1603,
 BinaryKits.Zpl.Viewer 1.3.1 / BinaryKits.Zpl.Label 3.3.1
   Lizenz: MIT
 
 SkiaSharp und HarfBuzzSharp
-  Version: SkiaSharp 3.119.1, HarfBuzzSharp 8.3.1.2
+  Version: SkiaSharp 4.159.0, HarfBuzzSharp 15.0.0.100
   Lizenz : MIT sowie Upstream-Hinweise der nativen Bestandteile
   Quelle : https://github.com/mono/SkiaSharp
   Enthält: ANGLE, HarfBuzz, Skia, etc1, gif, libpng, DNG SDK, expat,
            FreeType, ICU, imgui, jsoncpp, libjpeg-turbo, libwebp,
-           libmicrohttpd, piex, SDL, sfntly, SPIR-V Headers/Tools, zlib
+           piex, SDL, sfntly, SPIR-V Headers/Tools, zlib
   Hinweis: Die vollständigen unveränderten Upstream-Hinweise stehen im
            Abschnitt SkiaSharp und HarfBuzzSharp von THIRD-PARTY-NOTICES.txt.
 
@@ -140,7 +140,7 @@ PdfPig
   Lieferung: In Debug- und Release-Builds von SpiralLab.Sirius3.UI sowie in Release-Paketen enthalten.
 
 PDFium native (bblanchon.PDFium.Win32)
-  Version: 157.0.8100 (157.0.8100.0)
+  Version: 162.0.8230 (162.0.8230.0)
   Lizenz : Die Paketmetadaten nennen Apache-2.0; die native Version enthält
            den MIT-Hinweis des Buildprojekts, den BSD-Hinweis von PDFium und
            die Lizenzen der enthaltenen Bibliotheken.

@@ -1,6 +1,6 @@
 # RTC Field Correction & 3D Calibration User Manual
 
-> API 기준: Sirius3 Core/UI 1.17.2 (공개 기능)
+> Sirius3 Core/UI 1.18.0 API 기준
 
 [English](CalibrationUserManual.md) | [한국어](CalibrationUserManual.koKR.md) | [전체 안내서](README.koKR.md)
 
@@ -28,7 +28,7 @@
 
 ## 4. 3D 보정 단계 (3D Calibration Step-by-Step)
 
-완벽한 3D 가공을 위해 아래의 순서대로 보정을 진행하는 것을 강력히 권장합니다.
+아래 순서로 측정하고 다음 단계에서는 직전에 검증한 보정 파일을 사용합니다.
 
 Step 1: K-Factor 확인
 - `GetCalibrationFactor`를 통해 보정 파일의 기본 스케일 계수를 확인합니다.
@@ -43,15 +43,14 @@ Step 4: Focus Calibration at Z=0
 - 기본 작업 평면(Z=0)의 모든 지점에서 초점이 일정하도록 미세 조정합니다.
 
 Step 5: Focus Coeff A,B,C Calibration
-- Z축 이동에 따른 초점 변화 곡선(Zout = A + Bl + Cl²)의 계수를 산출하여 3D 볼륨 내 초점 정밀도를 보정합니다.
+- Z축 이동에 따른 초점 변화 곡선(Zout = A + B × L + C × L²)의 계수를 산출하여 3D 볼륨 내 초점 정밀도를 보정합니다.
 
 Step 6: Stretch Calibration
 - Z축 높이 변화에 따른 가공 크기(Scale)의 변형을 최종 보정합니다.
 
 Z=0 초점 보정 뒤에는 필요에 따라 ABC와 스트레치를 선택하고 순서를 바꿀 수 있습니다.
 [최신 다섯 탭 절차](Correction3dUserManual.koKR.md#6-통합-3d-보정-절차)에서
-틸트 부호 규칙과 파일 저장·RTC 로드를 구분해 설명합니다. [공개 예제](../demos/editor_fieldcorrection_3d/README.koKR.md)에는
-공용 설정에서 가상 장치를 선택하는 방법이 있습니다.
+틸트 부호 규칙과 파일 저장·RTC 로드를 구분해 설명합니다. [공개 예제](../demos/editor_fieldcorrection_3d/Form1.cs)는 공용 [config.ini](../demos/config.ini)를 읽습니다. 실행 전에 스캐너와 레이저 설정을 각각 확인합니다. 가상 장치 설정과 필요한 스캐너 상태는 [3D 시스템 준비](Correction3dUserManual.koKR.md#1-시스템-준비)를 참고합니다.
 
 ## 5. 특수 형상 보정 (Specialized Geometries)
 

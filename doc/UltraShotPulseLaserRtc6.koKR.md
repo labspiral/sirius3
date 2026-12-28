@@ -1,119 +1,53 @@
 # ULTRA SHORT PULSE LASER with PULSE PICKING AND SYNCHRONIZATION
 
-> API 기준: Sirius3 Core/UI 1.17.2 (공개 기능)
+> Sirius3 Core/UI 1.18.0 API 기준
 
 [English](UltraShotPulseLaserRtc6.md) | [한국어](UltraShotPulseLaserRtc6.koKR.md) | [전체 안내서](README.koKR.md)
 
-본 매뉴얼은 펨토초(Femtosecond) 또는 피코초(Picosecond)와 같은 극초단파(USP, Ultra-short Pulse) 레이저 소스를 제어하기 위한 RTC6의 핵심 기능인 **펄스 피킹(Pulse Picking)** 모드 사용법을 설명합니다.
+## 1. 타이밍 모드 선택
 
-## 1. 펄스 피킹 레이저 모드 (Pulse Picking Laser Mode) 개요
+**RTC6의 Pulse Picking과 LASER1 Pulse Synchronization은 병용할 수 없습니다.** 신호 설정 전에 레이저 소스가 지원하는 방식을 선택하십시오. 설치된 RTC6 매뉴얼과 펌웨어를 확인합니다. 이 안내서는 RTC6 Manual 개정판 1.1.5의 7.4.8절 및 7.4.11절을 기준으로 합니다.
 
-수십 MHz로 발진하는 펨토초 레이저의 기본 클럭(Seeder) 중 가공에 필요한 펄스만 추출(Picking)하기 위해 반드시 사용해야 하는 모드입니다. 
-RTC6 보드 내부의 분주기(Divider)를 사용하여 원하는 반복률(Repetition Rate)로 펄스를 선택적으로 출력할 수 있습니다.
+| 목적 | 모드 | 신호 경로 |
+|---|---|---|
+| LASER1의 매 N번째 펄스를 LASER2에 출력 | Pulse Picking | RTC6가 LASER1과 LASER2 출력을 생성합니다. |
+| LASER1을 외부 레이저 클록에 동기화 | Pulse Synchronization | 레이저가 RTC6 LASER 커넥터의 DIGITAL IN1에 클록을 공급합니다. |
 
-### 동작 원리 및 신호 출력
-*   **LASERON 신호:** 레이저 활성 상태(Laser Active) 시 ON 됩니다.
-*   **LASER1 포트:** 레이저 소스에서 들어오는 기본 클럭(Base Clock)과 동기화된 변조 신호가 출력됩니다.
-*   **LASER2 포트:** 설정된 분주비(Divider)에 따라 LASER1 신호 중 N번째 펄스마다 추출된 펄스가 출력됩니다.
-*   **대기 상태 (Standby):** LASERON이 OFF된 대기 상태에서는 LASER1과 LASER2 모두 동일한 위상의 대기 펄스(Standby Pulse)를 출력하며, 이때는 펄스 피킹이 적용되지 않습니다.
+발진을 차단한 상태에서 레이저 소스의 입력 사양, 전압 레벨, 접지, 극성, 인터록 및 대기 동작을 확인하십시오. 실제 결선은 레이저 모델별 사양에서 확인해야 합니다.
 
----
+## 2. Pulse Picking
 
-## 2. 주요 기능 및 API 사용법
+레이저 활성 구간에는 LASERON이 활성화되고 LASER1에서 변조 펄스를 출력합니다. `CtlPulsePickingMode(no)`는 0~63을 허용합니다. 1~63을 지정하면 LASER2에서 LASER1의 매 N번째 펄스를 출력합니다. 0이면 LASER2가 LASERON 신호를 따릅니다. 펄스 피킹 모드를 종료하려면 `CtlLaserMode`로 필요한 일반 레이저 모드를 다시 지정하십시오.
 
-### 2.1 펄스 피킹 활성화 (`CtlPulsePickingMode`)
-설정된 분주비 `N`에 따라 특정 펄스를 추출하도록 설정합니다.
+기본적으로 추출한 펄스 폭은 LASER1과 같습니다. `CtlPulsePickingConstantLength(true, pulseWidth)`로 LASER2의 폭을 µs 단위로 별도 지정할 수 있습니다. 컨트롤러의 표현 범위는 틱당 1/64 µs로 0~65,535틱입니다. 표현 범위와 레이저 요구 사항을 모두 확인하십시오. 다음 예제는 0.5 µs(500 ns)로 설정하며 구성 명령만 실행합니다.
 
 ```csharp
-// N=2 설정 시: LASER1 펄스 2번당 LASER2로 1번의 펄스 출력 (50% 분주)
-// N=10 설정 시: LASER1 펄스 10번당 LASER2로 1번의 펄스 출력 (10% 분주)
-uint divider = 10; 
-rtc.CtlPulsePickingMode(divider);
+using SpiralLab.Sirius3.Scanner.Rtc;
+
+// The caller supplies an initialized, idle RTC6 with pulse synchronization disabled.
+bool ConfigurePicking(Rtc6 rtc, uint divider)
+{
+    if (rtc == null || rtc.IsBusy || divider < 1 || divider > 63)
+        return false;
+
+    if (!rtc.CtlPulsePickingMode(divider))
+        return false;
+
+    return rtc.CtlPulsePickingConstantLength(true, 0.5);
+}
 ```
 
-*   **매개변수 (`no`):**
-    *   `0`: 펄스 피킹 해제. LASER2 포트를 통해 LASERON 신호가 그대로 출력됩니다.
-    *   `1 ~ 63`: 펄스 피킹 분주비 설정. LASER1의 매 N번째 펄스마다 LASER2로 출력됩니다.
-*   **특이사항:** 이 기능이 활성화되면 기존 `CtlLaserMode`를 통해 설정된 레이저 모드(0~6)는 무시됩니다.
+일부 단계가 실패해도 이전 설정이 남을 수 있습니다. 발진을 차단하고 상태를 확인한 뒤 승인된 설정으로 복구하십시오. 이 모드에서는 Q-switch 지연이 적용되며 First Pulse Killer 신호는 출력되지 않습니다. 대기 중에는 두 출력에 같은 위상의 대기 펄스가 나타나고 피킹은 적용되지 않습니다. `CtlStandBy` 설정도 별도로 확인하십시오.
 
-### 2.2 고정된 펄스 폭 설정 (`CtlPulsePickingConstantLength`)
-피킹된 펄스(LASER2 포트)의 길이를 LASER1 설정과 무관하게 독립적으로 일정하게 고정시키는 기능입니다.
+## 3. 외부 LASER1 동기화
 
-```csharp
-bool enable = true;
-double pulseWidth = 0.5; // 0.5 usec (500ns)
-rtc.CtlPulsePickingConstantLength(enable, pulseWidth);
-```
+`CtlLASER1Synchronization(enable, delayTime)`은 호환되는 레이저 모드에서만 사용합니다. LASER1에만 영향을 줍니다. Pulse Picking, CO₂ 모드, 레이저 모드 4 및 6과 함께 사용할 수 없습니다. 클록 주기 동기화와 병용하지 마십시오. 외부 TTL 신호와 `Rtc6LaserControlSignal.Bit.ExtSignalPulseRisingEdge`에서 선택한 에지를 확인합니다.
 
-*   **동작:** 기본적으로 LASER2의 펄스 폭은 LASER1의 펄스 폭을 따르지만, 이 기능을 켜면 실제 피킹되어 나가는 펄스의 폭만 따로 지정할 수 있습니다.
-*   **활용:** USP 레이저의 트리거 신호 요구 조건에 맞춰 정밀한 펄스 폭 제어가 필요할 때 사용합니다.
+지연 단위는 µs입니다. 후속 펄스 누락을 피하기 위해 0 이상이고 설정한 펄스 주기보다 짧은 값을 사용하십시오. 주파수를 변경하면 이 한계를 다시 확인합니다. 별도의 RTC6 동기화 분기는 [editor_points_sync_pulses_count](../demos/editor_points_sync_pulses_count/Form1.cs)를 참조하십시오. 작업에 적용되는 `EntityPen.PixelPulses` 값을 확인하십시오. `IsPixelPulsesExit`는 대기 종료 조건을 제어하며 펄스 수를 지정하지 않습니다.
 
-### 2.3 LASER1 출력 펄스 동기화 (`CtlLASER1Synchronization`)
-RTC 보드 내부에서 생성되는 LASER1 신호의 출력 타이밍을 외부 레이저 클럭 신호(DIGITAL IN1)에 맞춰 정밀하게 동기화하는 기능입니다.
+## 4. 검증
 
-```csharp
-bool enable = true;
-double delayTime = 0.1; // 0.1 usec (100ns)
-rtc.CtlLASER1Synchronization(enable, delayTime);
-```
-
-*   **동작:** RTC6 보드는 LASER1 펄스를 즉시 출력하지 않고, LASER 커넥터의 **DIGITAL IN1** 핀으로 새로운 외부 클럭 펄스가 감지될 때까지 대기(지연)한 후 출력합니다.
-*   **설정:** 
-    *   `delayTime`: 외부 신호 감지 후 실제 펄스 출력까지의 추가 지연 시간입니다. 레이저 출력 주기보다 짧아야 합니다.
-    *   **엣지 설정:** 외부 클럭의 상승/하강 엣지 판별은 `Rtc6LaserControlSignal.Bit.ExtSignalPulseRisingEdge` 설정을 통해 변경 가능합니다.
-*   **주의사항:** 
-    *   `Rtc6LaserControlSignal.Bit.OutputSynchronization` (스캐너 모션 동기화) 기능과 동시에 사용할 수 없습니다.
-    *   외부 레이저 소스의 SYNC OUT 신호를 RTC6 LASER 커넥터의 DIGITAL IN1 핀에 연결해야 합니다.
-
-
----
-
-## 3. 신호 연결 및 인터페이스 (Wiring)
-
-USP 레이저 소스와 RTC6 보드 간의 일반적인 인터페이스 연결 구성은 다음과 같습니다.
-
-| RTC6 포트 | 레이저 소스 입력/출력 | 설명 |
-| :--- | :--- | :--- |
-| **LASER1** | **Sync / Clock** | 레이저 소스의 내부 클럭과 동기화된 기본 트리거 신호 |
-| **LASER2** | **Trigger / Picked** | 실제 피킹된 가공용 펄스 트리거 신호 |
-| **LASERON** | **Gate / Enable** | 가공 시점에 레이저 출력을 허용하는 게이트 신호 |
-
----
-
-## 4. 프로그래밍 예제
-
-다음은 RTC6 제어 객체를 초기화하고 USP 모드를 설정하는 전체 예제 코드입니다.
-
-```csharp
-// 1. RTC6 스캐너 객체 생성 (기본 레이저 모드 설정)
-var rtc = ScannerFactory.CreateRtc6(0, kFactor, LaserModes.Mode4, RtcSignalLevels.ActiveHigh, RtcSignalLevels.ActiveHigh, "correction.ct5");
-
-// 2. USP 펄스 피킹 설정 (N=4 분주)
-rtc.CtlPulsePickingMode(4);
-
-// 3. (선택 사항) 피킹된 펄스의 폭을 200ns로 고정
-rtc.CtlPulsePickingConstantLength(true, 0.2);
-
-// 4. 가공 파라미터 설정 (주파수, 지연 시간 등)
-rtc.CtlFrequency(100000, 0.1); // 100KHz, 0.1us pulse width
-rtc.CtlDelay(100, 200, 100, 100, 100);
-
-// 5. 마킹 수행
-rtc.ListBegin()
-rtc.ListJumpTo ...
-rtc.ListMarkTo...
-rtc.ListEnd()
-rtc.ListExecute()
-```
-
----
-
-## 5. 주의 사항 및 팁
-
-1.  **레이저 모드 복구:** 펄스 피킹 모드를 해제하고 일반 모드로 돌아가려면 'CtlLaserMode(LaserModes.Mode4)' 와 같이 표준 레이저 모드 설정 API를 다시 호출하면 됩니다.
-2.  **Q-Switch Delay:** 펄스 피킹 모드에서도 'CtlQSwitchDelay'를 통한 Q-Switch 지연 설정이 유효하게 적용됩니다.
-3.  **FPK (First Pulse Killer):** 펄스 피킹 모드 사용 시 'CtlFirstPulseKiller'를 통한 FPK 신호는 출력되지 않으므로 주의하십시오.
-4.  **Standby Pulse:** 대기 상태에서의 'CtlStandBy'를 통한 펄스 출력 여부 및 폭은 레이저 소스의 안전 규정에 맞춰 적절히 설정해야 합니다.
+작업을 승인하기 전에 실제 출력 신호, 컨트롤러 오류 상태, 입력 에지와 동작 모드를 확인하십시오. 각 명령의 결과를 점검합니다. 관련 설정은 [RTC6 컨트롤러 안내서](Rtc6UserManual.koKR.md)를 참조하십시오.
 
 ---
 2026 Copyright (c) SpiralLAB. All rights reserved.

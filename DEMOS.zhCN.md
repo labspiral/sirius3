@@ -209,8 +209,68 @@ MoF（Marking on the fly）功能是将外部移动物体产生的编码器信�
 
 ## editor_remote
 
-这是一个演示程序，它尝试通过远程通信（串行、TCP/IP、WebSocket、MQTT）建立连接，并通过外部系统处理读写标记、偏移量和对象值等操作。
-此处展示的是利用WebSocket的示例。
+SpiralLab.Sirius3.UI 1.18.0+ · MQTT 5 · Remote
+
+MQTT 5 示例在 `config.ini` 中选择 `PROTOCOL=MQTT`，WebSocket 示例使用 `PROTOCOL=WEB`。每个编辑器选择以下一种设置。四个明确指定的主题名优先于前缀。
+
+需要 Sirius3 的 Remote 选项。在编辑器中设置 `TOPIC_PREFIX=equipment/laser01`，让 HMI 和编辑器连接到同一台代理服务器。每个编辑器使用不同的前缀。
+
+```ini
+[REMOTE0]
+PROTOCOL=MQTT
+BROKER_ADDRESS=127.0.0.1
+BROKER_PORT=1883
+TOPIC_PREFIX=equipment/laser01
+```
+
+```ini
+TOPIC_COMMAND=equipment/laser01/command
+TOPIC_RESULT=equipment/laser01/result
+TOPIC_STATE=equipment/laser01/state
+TOPIC_EVENT=equipment/laser01/event
+```
+
+```csharp
+var remote = RemoteFactory.CreateMqtt(0, "Laser01", marker,
+    "127.0.0.1", 1883, "equipment/laser01");
+editor.Remote = remote;
+if (!await remote.Start()) return;
+```
+
+```csharp
+var remote = RemoteFactory.CreateMqtt(0, "Laser01", marker,
+    "127.0.0.1", 1883,
+    commandTopic: "equipment/laser01/command",
+    resultTopic:  "equipment/laser01/result",
+    stateTopic:   "equipment/laser01/state",
+    eventTopic:   "equipment/laser01/event");
+editor.Remote = remote;
+if (!await remote.Start()) return;
+```
+
+`equipment/laser01/result` · `equipment/laser01/state` · `equipment/laser01/event`
+
+先订阅以下主题。State 表示最近的模式和状态，Result 按请求 ID 返回结果，Event 报告打标的开始和结束。 关闭保留选项，向以下主题发布查询。确认 online 为 true。每次请求请使用新 ID。
+
+```text
+equipment/laser01/command   {"id":"q1","command":"Status"}
+equipment/laser01/result    {"id":"q1","command":"Status","outcome":"Snapshot","reason":""}
+```
+
+确认设备条件后才能允许命令。启动需要 Remote 和 Ready。指定第 1 至 4 页中的一页，每次发送一条命令。
+
+```text
+command → {"id":"run-1","command":"Start","page":1}
+result  ← {"id":"run-1","command":"Start","outcome":"Accepted","reason":""}
+event   ← {"id":"run-1","name":"Started"}
+event   ← {"id":"run-1","name":"Ended","success":true,"elapsedSeconds":1.23}
+```
+
+`Open` 仅打开已编号的配方。`Start` 的页码为 1 到 4。`Stop` 使用新 ID。`Ended` 保留 `Start` 的 ID。加工期间拒绝 `Reset` 和 `Open`。
+
+> 仅允许可信客户端连接。发送命令时关闭保留功能。急停和联锁必须独立于软件 Stop 命令。
+
+[RealLink2](https://github.com/labspiral/reallink2)
 
 ## editor_remote_mcp
 

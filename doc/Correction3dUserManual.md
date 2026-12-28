@@ -1,7 +1,6 @@
 # 3D Scanner Calibration User Manual
 
-> API reference: Sirius3 Core/UI 1.17.2 (public features)
-> Section 6 describes the 1.17.2 calibration dialog.
+> Sirius3 Core/UI 1.18.0 API reference
 
 [English](Correction3dUserManual.md) | [한국어](Correction3dUserManual.koKR.md) | [All guides](README.md)
 
@@ -11,9 +10,9 @@ Use a compatible RTC, 3D focusing scanner and the matching CalibrationLibrary
 runtime. Prepare the source `.ctb`/`.ct5`, its readme file and the correct
 KFactor. Preserve the original and save each result under a new name.
 
-Use the explicit movement and focus controls to make measurements. Start with the
-[public demo configured for virtual devices](../demos/editor_fieldcorrection_3d/README.md)
-when learning the workflow. Use the equipment's approved procedure on a real scanner.
+The [3D demo](../demos/editor_fieldcorrection_3d/Form1.cs) reads the shared [config.ini](../demos/config.ini) beside the executable. For a virtual walkthrough, verify `TYPE = Virtual` in `[RTC0]`, `[LASER0]` and any enabled `[POWERMETER0]` before starting. Choosing a virtual laser alone still permits the configured RTC to initialize.
+
+The dialog requires a ready `IRtc3D` scanner with `Is3D` enabled, a selected primary-head correction table, and an idle marker and RTC. Virtual devices can demonstrate the controls. Use the equipment's approved measurement procedure to verify physical movement, focus and accuracy.
 
 ## 2. Measure in this order
 

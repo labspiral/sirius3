@@ -37,26 +37,25 @@ namespace Demos
     /// </summary>
     public partial class Form1 : Form
     {
+        private bool initializationFailed;
+
+        private volatile bool cleanupStarted;
+
         /// <summary>
         /// Form constructor
         /// 폼 생성자
         /// </summary>
         public Form1()
         {
-            // Initialize SIRIUS3 library
-            // SIRIUS3 라이브러리 초기화
-            SpiralLab.Sirius3.Core.Initialize();
-
             InitializeComponent();
             this.Load += Form1_Load;
             bool closeAfterCleanup = false;
-            bool cleanupStarted = false;
             this.FormClosing += async (s, e) =>
             {
                 if (closeAfterCleanup) return;
                 e.Cancel = true;
                 if (cleanupStarted) return;
-                var dlgResult = MessageBox.Show(this, $"Do you really want to terminate program ?", "WARNING", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
+                var dlgResult = initializationFailed ? DialogResult.Yes : MessageBox.Show(this, $"Do you really want to terminate program ?", "WARNING", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
                 if (dlgResult != DialogResult.Yes)
                 {
                     e.Cancel = true;
@@ -76,10 +75,6 @@ namespace Demos
                     var doc = siriusEditorControl1.Document;
                     siriusEditorControl1.Document = null;
                     doc?.Dispose();
-
-                    // Clean up SIRIUS3 library
-                    // SIRIUS3 라이브러리 정리
-                    SpiralLab.Sirius3.Core.Cleanup();
                 }
                 catch (Exception exception)
                 {
@@ -106,11 +101,26 @@ namespace Demos
         {
             // Create devices
             // 장치 생성
-            EditorHelper.CreateDevices(out IRtc rtc, out ILaser laser, out IDInput dInExt1, out IDInput dInLaserPort, out IDOutput dOutExt1, out IDOutput dOutExt2, out IDOutput dOutLaserPort, out IPowerMeter powerMeter, out IMarker marker);
+            if (!EditorHelper.CreateDevices(out IRtc rtc, out ILaser laser, out IDInput dInExt1, out IDInput dInLaserPort, out IDOutput dOutExt1, out IDOutput dOutExt2, out IDOutput dOutLaserPort, out IPowerMeter powerMeter, out IMarker marker))
+            {
+                initializationFailed = true;
+                System.Windows.Forms.MessageBox.Show(this, "Device or marker initialization failed. Check the configuration and log.",
+                    "Sirius3", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                Close();
+                return;
+            }
 
             // Allowed RTC5 or 6 only
             // RTC5, 6 카드만 지원됨
-            VerifyProperCard(rtc);
+            if (!(rtc is Rtc5 || rtc is Rtc6) || !(rtc is IRtcSignalLevel))
+            {
+                EditorHelper.DisposeUnregisteredDevices(marker, dInExt1, dInLaserPort, dOutExt1, dOutExt2, dOutLaserPort, powerMeter, laser, rtc);
+                initializationFailed = true;
+                System.Windows.Forms.MessageBox.Show(this, "This example requires an RTC5 or RTC6 with DIGITAL IN1 on the laser port.",
+                    "Sirius3", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                Close();
+                return;
+            }
 
             // External SYNC signal edge level configuration
             // 외부 동기화 신호의 엣지 레벨 설정
@@ -137,19 +147,14 @@ namespace Demos
 
             // Ready marker
             // 마커 준비
-            marker.Ready(siriusEditorControl1.Document, siriusEditorControl1.View, rtc, laser, powerMeter);
-        }
-
-        /// <summary>
-        /// Verify if the RTC card is RTC5 or RTC6 (Supports D.IN1 at LASER PORT)
-        /// RTC5 또는 RTC6 카드인지 확인 (LASER 포트의 D.IN1 지원 여부)
-        /// </summary>
-        /// <param name="rtc"></param>
-        void VerifyProperCard(IRtc rtc)
-        {
-            // RTC5 and above provides DIGITAL IN1 pin on the LASER connector
-            // RTC5 이상에서만 LASER 커넥터에 있는 DIGITAL IN1 핀이 제공됩니다.
-            Debug.Assert(rtc is Rtc5 || rtc is Rtc6);
+            if (!marker.Ready(siriusEditorControl1.Document, siriusEditorControl1.View, rtc, laser, powerMeter))
+            {
+                initializationFailed = true;
+                System.Windows.Forms.MessageBox.Show(this, "Device or marker initialization failed. Check the configuration and log.",
+                    "Sirius3", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                Close();
+                return;
+            }
         }
 
         /// <summary>
@@ -255,7 +260,9 @@ namespace Demos
         private void BtnCreateEntities_Click(object sender, EventArgs e)
         {
             var document = siriusEditorControl1.Document;
-            document.ActNew();
+            if (cleanupStarted || siriusEditorControl1.Marker?.IsBusy != false
+                || document == null || !document.ActNew())
+                return;
 
             // Create massive points
             // 대량의 포인트 생성
@@ -360,26 +367,40 @@ namespace Demos
         /// </summary>
         /// <param name="sender"></param>
         /// <param name="e"></param>
-        private void BtnStartStop_Click(object sender, EventArgs e)
+        private async void BtnStartStop_Click(object sender, EventArgs e)
         {
             var document = siriusEditorControl1.Document;
             var marker = siriusEditorControl1.Marker;
-          
-            if (marker.IsBusy)
-            {
-                // Stop marking
-                // 마킹 중지
-                marker.Stop();
-                marker.Reset();
-            }
-            else
-            {
-                marker.Reset();
-                marker.Ready(siriusEditorControl1.Document);
+            if (cleanupStarted || marker == null)
+                return;
 
-                // Start marking current page
-                // 현재 페이지 마킹 시작
-                marker.Start(document.Page);
+            try
+            {
+                if (marker.IsBusy)
+                {
+                    // Stop marking
+                    // 마킹 중지
+                    if (await marker.Stop() && !cleanupStarted && marker == siriusEditorControl1.Marker && !marker.IsBusy)
+                        marker.Reset();
+                }
+                else
+                {
+                    if (document == null || document.IsSimulationWorking)
+                        return;
+                    var page = document.Page;
+                    if (!marker.Reset() || !marker.Ready(document))
+                        return;
+                    if (cleanupStarted || Disposing || IsDisposed || marker != siriusEditorControl1.Marker || page != document.Page)
+                        return;
+
+                    // Start marking current page
+                    // 현재 페이지 마킹 시작
+                    await marker.Start(page);
+                }
+            }
+            catch (Exception error)
+            {
+                Trace.WriteLine(error);
             }
         }
     }

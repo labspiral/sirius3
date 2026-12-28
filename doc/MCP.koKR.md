@@ -1,10 +1,10 @@
 # Sirius3 MCP Editor 데모: AI 클라이언트 연결 방법
 
-> API 기준: Sirius3 Core/UI 1.17.2 (공개 기능)
+> Sirius3 Core/UI 1.18.0 API 기준
 
 [English](MCP.md) | [한국어](MCP.koKR.md) | [전체 안내서](README.koKR.md)
 
-`editor_remote_mcp`는 하나의 Sirius3 편집기를 MCP 호환 AI 클라이언트에 연결하는 공개 WinForms 데모입니다. `config.ini`에 설정된 장치를 등록하고 시작 코드에서 MCP 서비스를 시작하여 창에 상태와 endpoint, access token을 표시합니다.
+[editor_remote_mcp](../demos/editor_remote_mcp/MainForm.cs)는 WinForms 편집기와 MCP 클라이언트를 연결합니다. 데모는 장치 생성과 마커 준비 결과를 확인한 뒤 HTTP 서버를 시작합니다. 상태가 `Device initialization failed` 또는 `Marker preparation failed`라면 클라이언트 연결을 점검하기 전에 장치 설정과 [로그](LogUserManual.koKR.md)를 확인하십시오. 시작에 성공하면 주소와 토큰이 표시됩니다. JSON 명령을 주고받는 [직접 MQTT 연결](Remote/README.koKR.md)은 별도 기능입니다.
 
 `net481`을 포함한 모든 지원 타깃은 인증된 Streamable HTTP를 사용합니다. endpoint, 접근 모드와 문서 루트는 `config.ini`의 `[MCP0]`에서 읽습니다. `SIRIUS3_MCP_TOKEN`으로 고정 토큰을 전달하지 않으면 실행마다 새 토큰을 생성합니다. 기본 수신 주소는 `http://0.0.0.0:3712/mcp`입니다. 같은 PC의 클라이언트는 `http://127.0.0.1:3712/mcp`, 다른 PC는 서버의 실제 IP를 사용합니다. STDIO는 지원하지 않습니다. 실행 중인 데모 하나는 편집기 하나와 MCP 서버 하나를 나타냅니다.
 
@@ -37,7 +37,9 @@ ACCESS=All
 DocumentationRoot=..\..\..\doc\SCANLAB
 ```
 
-상대 `DocumentationRoot` 경로는 데모의 `config.ini`가 있는 폴더를 기준으로 해석하며 절대 경로도 사용할 수 있습니다. `URI`를 생략하면 `SIRIUS3_MCP_HTTP_ENDPOINT` 환경 변수로 주소를 지정할 수 있습니다.
+`DocumentationRoot`의 상대 경로는 데모의 `config.ini`가 있는 폴더를 기준으로 해석합니다. 절대 경로도 사용할 수 있습니다. `URI`를 생략하면 `SIRIUS3_MCP_HTTP_ENDPOINT`로 주소를 지정할 수 있습니다. 자격 증명, 쿼리와 프래그먼트가 없는 `http://` 절대 URI를 사용하십시오. INI에서 HTTPS 주소를 읽더라도 서버가 HTTP 주소인지 다시 검사합니다.
+
+같은 PC에서만 접속하려면 `URI=http://127.0.0.1:3712/mcp`를 명시하십시오. 데모의 “loopback HTTP” 상태 문구와 별도로 실제 적용된 주소를 확인합니다. `0.0.0.0`은 모든 IPv4 인터페이스에서 수신합니다.
 
 `ACCESS`에는 `ReadOnly`, `DocumentControl`, `DeviceControl`, `All` 중 하나를 지정합니다. 서버 실행 중에도 편집기의 MCP PropertyGrid에서 접근 모드를 변경할 수 있으며 이후 요청부터 적용됩니다.
 
@@ -47,7 +49,7 @@ DocumentationRoot=..\..\..\doc\SCANLAB
 
 WinForms 데모는 Per-Monitor V2와 96 DPI의 `AutoScaleMode.Dpi` 메인 폼을 사용합니다. modern .NET 시작 속성과 별도 `net481` config·manifest 설정은 [WinForms](WinForms.koKR.md)를 참고합니다. WPF 애플리케이션은 WPF용 `MCPFactory.CreateServer` 오버로드로 같은 인증 HTTP API를 사용합니다. [WPF](WPF.koKR.md)를 참고합니다.
 
-1.15.0에서는 Editor Binding을 해제하기 전에 `IMCPServer.DisposeAsync()`를 호출하고 기다립니다. 편집기의 `MCPServer`에 지정했다면 `await editor.DisposeDevices()`가 등록된 서버와 Remote를 먼저 해제한 뒤 장치를 정리합니다. 완료될 때까지 UI 이벤트 루프를 유지합니다. 공개 데모는 첫 종료를 취소하고 비동기 해제 후 다시 닫으며, 이를 동기 대기로 바꾸지 않습니다.
+서버마다 해제 책임을 하나로 정합니다. 편집기가 관리할 서버는 `editor.MCPServer`에 등록하고 편집기와 문서를 해제하기 전에 `await editor.DisposeDevices()`를 실행합니다. [데모](../demos/editor_remote_mcp/MainForm.cs)는 서버 등록을 해제한 뒤 `await server.DisposeAsync()`를 실행하고, 이어서 `await editorControl.DisposeDevices()`로 나머지 장치를 정리합니다. 첫 닫기 요청을 취소하고 정리가 끝날 때까지 UI 이벤트 루프를 유지합니다. UI 스레드를 차단하거나 두 경로에서 같은 서버를 중복 해제하지 마십시오.
 
 ### 종료 후 HTTP 주소 재사용
 

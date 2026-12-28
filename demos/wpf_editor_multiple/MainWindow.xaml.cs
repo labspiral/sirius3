@@ -60,7 +60,7 @@ namespace Demos
             {
                 for (var index = 0; index < EditorCount; index++)
                 {
-                    EditorHelper.CreateDevices(
+                    if (!EditorHelper.CreateDevices(
                         out IRtc rtc,
                         out ILaser laser,
                         out IDInput diExt1,
@@ -70,13 +70,16 @@ namespace Demos
                         out IDOutput doLaserPort,
                         out IPowerMeter powerMeter,
                         out IMarker marker,
-                        index);
+                        index))
+                        throw new InvalidOperationException("Device initialization failed. Check the configuration and log.");
 
                     editors[index].RegisterDevices(
                         rtc, laser, powerMeter,
                         diExt1, diLaserPort,
                         doExt1, doExt2, doLaserPort,
                         marker);
+                    if (!marker.Ready(editors[index].Document, editors[index].View, rtc, laser, powerMeter))
+                        throw new InvalidOperationException("Marker initialization failed. Check the configuration and log.");
                 }
 
                 devicesInitialized = true;

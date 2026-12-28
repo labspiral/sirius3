@@ -1,6 +1,6 @@
 # SCANLAB RTC6 Controller User Manual
 
-> API 기준: Sirius3 Core/UI 1.17.2 (공개 기능)
+> Sirius3 Core/UI 1.18.0 API 기준
 
 [English](Rtc6UserManual.md) | [한국어](Rtc6UserManual.koKR.md) | [전체 안내서](README.koKR.md)
 
@@ -53,44 +53,25 @@ RTC6의 레이저 지연 분해능은 1/64 µs이며 스캐너 이동 설정점�
 
 ## 6. Variable Polygon Delay
 
-Variable Polygon Delay는 하나의 Polyline에서 **연속된 Mark 선분이 만나는 모서리**에 Polygon Delay의 일부를 각도에 따라 적용합니다. 개체가 화면에서 얼마나 회전했는지를 뜻하지 않습니다.
-
-기본 동작에서는 레이저를 끄지 않고 모서리에 지연을 더하므로 출사 시간이 늘어납니다. 반전에 가까운 모서리에서 레이저를 끄고 현재 Polyline을 끝낼 수 있는 `EdgeLevel`은 별도의 보호 설정입니다. 시험 패턴으로 열 누적과 모서리 형상을 확인해 값을 정하십시오.
+Variable Polygon Delay는 한 폴리라인에서 연속한 Mark 선분 사이의 각도에 따라 지연을 조정합니다. 일반적인 지연은 모서리에서 노출 시간을 늘립니다. `EdgeLevel`을 사용하면 반전에 가까운 모서리에서 현재 폴리라인을 종료하고 레이저를 끌 수 있습니다. 검증용 시험 패턴으로 모서리 형상과 열 누적을 확인하십시오.
 
 ## 7. Sky Writing과 SCANAhead
 
-Sky Writing은 가공선 앞뒤에 레이저를 끈 가속·감속 구간을 추가해 실제 Mark 구간을 목표 속도로 통과하게 합니다. Sirius3에서는 `EntityLayerPen`의 Sky Writing 설정을 사용합니다.
+Sky Writing은 목표 속도로 가공 구간을 통과할 수 있도록 앞뒤에 레이저를 끈 진입·이탈 운동을 추가합니다. `EntityLayerPen`에서 설정합니다. 모드 1과 2는 벡터 진입과 이탈을 처리하고 모드 3은 각도 제한을 사용합니다. 모드 4는 지원되는 짧은 리스트 명령이 있어도 모션 흐름을 유지합니다. 모드 4에는 호환되는 RTC6 소프트웨어와 펌웨어가 필요합니다. RTC6 Manual 개정판 1.1.5에서 명시한 전제 조건은 DLL 646과 OUT 649입니다. RTC5는 모드 1~3을 지원하며 RTC4는 Sky Writing을 지원하지 않습니다.
 
-- Mode 1/2: 벡터 전후의 Run-in/Run-out과 Sky Jump를 사용합니다.
-- Mode 3: 모서리 각도에 따라 Sky Writing 적용 여부를 선택합니다.
-- Mode 4: Mode 3을 기반으로 지원되는 짧은 List 명령을 시퀀스 안에 허용하는 RTC6 모드입니다.
-
-SCANAhead는 호환 RTC6와 excelliSCAN 구성에서 미래 궤적을 분석해 지연을 자동 계산합니다. `Preview Time`은 미래 경로를 살펴보는 시간 창이며, 클수록 항상 좋은 값은 아닙니다. Develop Mode에서는 10 µs Tick으로 변환되고, Load Mode에서는 컨트롤러에 저장된 파라미터를 사용하므로 Preview Time·Vmax·Amax 입력을 적용하지 않습니다. 설치된 RTC6 DLL, 펌웨어, 스캔헤드와 보정 파일에 맞춰 검증된 값을 사용하십시오.
+SCANAhead는 호환되는 RTC6와 excelliSCAN 시스템에서 경로를 예측합니다. Develop 모드에서는 미리보기 시간을 10 µs 틱으로 변환합니다. Load 모드는 컨트롤러의 파라미터를 사용하고 입력한 Preview Time, Vmax, Amax는 적용하지 않습니다. SDK, 펌웨어, 헤드와 보정 데이터를 확인한 후 모드를 선택하십시오.
 
 ## 8. Wobbel
 
-Wobbel은 기본 Mark 경로에 원·타원·8자 등의 주기 운동을 합성해 가공 폭과 에너지 분포를 바꿉니다. `EntityPen`에서 `WobbelShape`, `WobbelFrequency`, `WobbelParallel`, `WobbelPerpendicular`를 설정합니다.
-
-- Parallel과 Perpendicular 진폭이 같으면 원형에 가까운 Ellipse가 됩니다.
-- 두 진폭이 다르면 타원이 됩니다.
-- Parallel 진폭이 0이면 진행 방향에 수직인 Sine 계열 경로가 됩니다.
-- Sky Writing, Pixel Output, Raster와의 조합은 제한될 수 있으므로 실제 RTC6 기능 플래그와 로그를 확인하십시오.
+`EntityPen`에서 `WobbelShape`, `WobbelFrequency`, `WobbelParallel`, `WobbelPerpendicular`를 설정합니다. 타원에서 두 진폭이 같으면 원형이 되고 평행 진폭이 0이면 진행 방향에 수직인 진동이 됩니다. Sky Writing, 픽셀 출력 및 래스터와의 조합 제한을 확인하십시오. [계측 데모](MeasurementUserManual.koKR.md)에서는 4개 채널을 사용해 타원, 두 방향의 8자 모양과 Sky Writing을 비교할 수 있습니다.
 
 ## 9. LASER 포트 신호
 
-`LASER1`, `LASER2`, `LASERON`의 정확한 핀 동작은 선택한 Laser Mode, 극성, 펄스 폭/주파수 설정과 배선에 따라 달라집니다.
+레이저 모드와 극성에 따라 LASERON, LASER1, LASER2의 기능이 달라집니다. 외부 동기화 시 레이저의 SYNC OUT과 LASER 커넥터 DIGITAL IN1의 전압, 극성, 접지와 입력 에지를 확인합니다. **Pulse Picking과 LASER1 Pulse Synchronization은 병용할 수 없습니다.** 설정을 바꾸기 전에 [두 타이밍 모드의 차이](UltraShotPulseLaserRtc6.koKR.md)를 확인하십시오.
 
-- `LASERON`: Mark 구간의 출사 허용 창을 나타내는 게이트로 주로 사용합니다.
-- `LASER1`, `LASER2`: Laser Mode에 따라 펄스·주파수·모드 신호로 사용합니다.
-- LASER 포트의 `DIGITAL IN1`: `PixelPulses`처럼 외부 레이저 동기 펄스를 계수할 때 사용합니다. 이 기능은 **레이저 SYNC OUT과 DIGITAL IN1의 물리적 연결**이 필수입니다.
+## 10. 필드 보정과 상태
 
-전압 레벨, 극성, 기준 접지와 입력 Edge를 확인하지 않은 상태에서 레이저를 연결하지 마십시오.
-
-## 10. 필드 보정과 상태 확인
-
-F-theta 렌즈의 비선형성, 미러 각도, 광축 편심, 스캔헤드 장착 오차 때문에 명령 좌표와 실제 가공 위치는 일치하지 않을 수 있습니다. 먼저 올바른 KFactor로 전체 축척을 맞춘 뒤 2D/3D 보정 파일로 위치별 오차를 줄입니다.
-
-RTC6 초기화 후에는 보정 파일과 Table 선택, Laser Mode, Scanner Ready, Error Code, 아날로그·디지털 I/O 상태를 확인하십시오. Sirius3 1.13.0은 RTC6 상태와 아날로그 I/O를 세대에 맞는 컨트롤러 API로 읽고 Ethernet 연결 오류와 종료 중 상태 타이머를 안정적으로 처리합니다.
+KFactor로 전체 축척을 조정하고 검증된 2D 또는 3D 보정 파일로 렌즈와 스캔헤드 왜곡을 보정합니다. 초기화 시 선택한 테이블, 레이저 모드, 스캐너 준비, 오류 코드 및 아날로그·디지털 I/O를 확인합니다. [마커 작업](MarkerUserManual.koKR.md)이 끝날 때까지 기다린 뒤 결과를 판단하십시오.
 
 ## 11. RTC6 Ethernet 와치독과 파형 원격 측정
 

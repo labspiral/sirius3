@@ -5,6 +5,8 @@ namespace Demos
 {
     public partial class Form1
     {
+        private bool initializationFailed;
+
         /// <summary>
         /// Form constructor
         /// 폼 생성자
@@ -12,7 +14,16 @@ namespace Demos
         public Form1()
         {
             InitializeComponent();
-            Load += Form1_Load;
+            Load += (s, e) =>
+            {
+                if (!TryInitializeDevices())
+                {
+                    initializationFailed = true;
+                    System.Windows.Forms.MessageBox.Show(this, "Device or marker initialization failed. Check the configuration and log.",
+                        "Sirius3", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                    Close();
+                }
+            };
             bool closeAfterCleanup = false;
             bool cleanupStarted = false;
             FormClosing += async (s, e) =>
@@ -20,7 +31,7 @@ namespace Demos
                 if (closeAfterCleanup) return;
                 e.Cancel = true;
                 if (cleanupStarted) return;
-                var dlgResult = MessageBox.Show(this, "Do you really want to terminate program ?", "WARNING", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
+                var dlgResult = initializationFailed ? DialogResult.Yes : MessageBox.Show(this, "Do you really want to terminate program ?", "WARNING", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
                 if (dlgResult != DialogResult.Yes)
                 {
                     e.Cancel = true;
@@ -40,10 +51,6 @@ namespace Demos
                     var doc = siriusEditorControl1.Document;
                     siriusEditorControl1.Document = null;
                     doc?.Dispose();
-
-                    // Clean up SIRIUS3 library
-                    // SIRIUS3 라이브러리 정리
-                    SpiralLab.Sirius3.Core.Cleanup();
                 }
                 catch (Exception exception)
                 {

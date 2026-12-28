@@ -1,6 +1,6 @@
 # EntityFactory & Entity User Manual
 
-> API 기준: Sirius3 Core/UI 1.17.2 (공개 기능)
+> Sirius3 Core/UI 1.18.0 API 기준
 
 [English](EntityUserManual.md) | [한국어](EntityUserManual.koKR.md) | [전체 안내서](README.koKR.md)
 
@@ -18,6 +18,12 @@
 - Bezier / Catmull-Rom / B-Spline / NURBS: 제어점을 이용한 곡선
 
 닫힌 경로를 해치하려면 실제 Contour의 닫힘과 방향이 올바른지 확인하십시오. 화면에서 닫혀 보이는 것만으로 내부 영역이 항상 유효한 것은 아닙니다.
+
+### 정점 비교
+
+1.18.0의 `Vertex2D.Equals`, `==`, `GetHashCode`는 X, Y, `Bulge` 값을 정확히 비교하거나 해시 계산에 사용합니다. `RampFactor`가 달라도 나머지 세 값이 같으면 `HashSet<Vertex2D>`나 사전에서 같은 키로 처리합니다. 가공 조건까지 비교할 때는 램프 계수를 따로 확인합니다. `new Vertex2D(source, bulge, rampFactor)`로 복사할 때 필요한 램프 계수를 명시합니다. 생략하면 기본값 1을 사용합니다.
+
+폴리라인과 글리프의 중복점·폐곡선 처리에서는 X, Y, 벌지 값의 차이가 각각 `1e-6` 미만인 점을 계속 가까운 점으로 판정합니다. 도면에 맞는 접합 허용 거리가 필요하면 별도로 거리를 비교합니다.
 
 ## 3. 특수 경로
 
@@ -59,7 +65,8 @@
 - `EntityImage`: BMP, JPG, PNG 등 Bitmap
 - `EntityImageText`: Bitmap Text
 - `EntityImageZPL`: ZPL을 이미지로 변환
-- `EntityStitchedImage`: 카메라/검사용 격자 이미지 시각화
+- `EntityImagePDF`는 [PDF 페이지](DocumentUserManual.koKR.md)를 래스터화합니다.
+- `EntityStitchedImage`는 카메라 이미지를 표시하는 [뷰 소유의 배경 격자](ViewUserManual.koKR.md)입니다.
 
 실제 가공 방식은 EntityPen의 `RasterMode`, `PixelTime`, `PixelPeriod`, `PixelPulses`와 방향 설정에 따라 달라집니다.
 
@@ -85,6 +92,12 @@
 
 WinForms와 WPF 시각화에 공통 적용됩니다. Mesh 표현이 레이저 Power를 지정하거나 가공 경로를 자동 생성하지는 않습니다. 실제 가공은 Slice·경로 변환과 EntityPen 설정을 사용합니다.
 
+### 단면 미리보기와 생성
+
+[editor_slicer 데모](../demos/editor_slicer/Form1.cs)는 샘플 STL을 불러와 형상 재생성과 Z 범위를 확인한 후 현재 도면을 초기화합니다. 작업 중인 변경 사항은 먼저 저장합니다. 메시의 XY 중심과 Z 하단을 정렬하고 실제 Z 범위를 단면 위치 입력란에 반영합니다.
+
+선택한 메시의 `IsPreviewSlice`와 `SliceZ`를 설정해 단면을 미리 봅니다. 단면을 도형으로 추가할 때는 `document.ActSlice(mesh, z, out var group)`의 성공 여부를 확인합니다. 성공하면 해당 Z 위치에 폴리라인으로 구성된 문서 소유의 `EntityMixedGroup`을 추가하고 선택합니다. 데모에서는 검토하기 쉽도록 단면을 메시 옆으로 이동합니다. 해치나 시뮬레이션 전에 위치와 윤곽선의 닫힘 상태를 확인하고 열린 단면은 열린 상태로 유지합니다.
+
 ## 8. Layer, Group, Block
 
 - Layer: Page 안에서 개체와 레이어 조건을 묶는 실행 단위
@@ -93,6 +106,8 @@ WinForms와 WPF 시각화에 공통 적용됩니다. Mesh 표현이 레이저 Po
 - Block / BlockInsert: 하나의 마스터 형상을 여러 위치에서 참조
 
 BlockInsert의 `ModelMatrix`와 Marker의 Offset/MatrixStack이 중복 적용되지 않도록 좌표 변환을 한 단계씩 확인하십시오.
+
+`EntityUniformGroup.IsValid(children)`은 비어 있지 않은 컬렉션을 한 번 순회하며 모델 자식을 재생성합니다. null 항목, 재생성 실패, 서로 다른 렌더링 모드, 제어 개체, 텍스트 변환 개체, 해치가 있는 자식은 허용하지 않습니다. 한 번만 열거할 수 있는 입력을 검사와 생성에 모두 사용하려면 먼저 배열이나 목록으로 한 번만 변환합니다. 서로 다른 형식을 함께 묶을 때는 `EntityMixedGroup`을 사용합니다.
 
 ## 9. 외부 파일 가져오기
 

@@ -1,58 +1,44 @@
 # System Log Monitoring & Logger Events User Manual
 
-> API reference: Sirius3 Core/UI 1.17.2 (public features)
+> Sirius3 Core/UI 1.18.0 API reference
 
 [English](LogUserManual.md) | [한국어](LogUserManual.koKR.md) | [All guides](README.md)
 
 
 ## 1. Overview
 
-`LogControl` collects Sirius3 system events, errors, warnings, and diagnostic messages in real time and displays them in the application UI.
-It safely collects logs in a multi-cred environment, providing color distinction and filtration functions to increase additivity.
+WinForms and WPF `LogControl` display messages delivered through `SpiralLab.Sirius3.Config.OnLogged`. The controls filter the displayed rows independently of file logging.
 
-## 2. Main UI Features (UI Features)
+## 2. Reading and filtering messages
 
-- View of the list (ListView):
-  - Time: Log occurrence time (HH:mm:ss.fff unit).
-  - Level: Debug, Information, Warning, Error, Critical.
-  - Message: The details occurred. (more messages supported)
-- Filtering and searching:
-  - Category Filter: You can only select logs for a specific level (e.g. See only Error).
-  - Text Search (Search): Filters only logs that contain a specific keyword in the message content in real time (acts when entering more than 2 letters)
-- The manipulation button:
-  - Clear: Empty all the current screen logs and waiting logs.
-  - Open Folder: Open the hard disk folder where the log file is actually stored.
-  - Ctrl + C: Copy the selected log items into the clipboard as a text in the tab separator form.
+- The grid shows local time (`HH:mm:ss.fff`), severity and message.
+- Information, Warning, Error and Critical are selected initially. Enable Debug or Trace when diagnosing a problem.
+- Enter at least two characters to filter message text. The search ignores case and combines with the selected levels.
+- Clear Search removes the text filter. Clear removes the displayed and pending messages and leaves files on disk.
+- Open Folder opens `Config.LogPath`. Use Ctrl+C to copy selected rows as tab-separated text.
 
 ## 3. Logger Event Architecture
 
-The log system in Sirius3 follows the 'Pub-Sub' model.
+`Config.OnLogged` uses `Action<Microsoft.Extensions.Logging.LogLevel, string>`. An event can arrive on a worker thread. Keep handlers brief and post UI updates through WinForms `BeginInvoke` or the WPF Dispatcher. Both controls refresh pending messages on a 100 ms timer while active.
 
-- Events occur: When you call `Logger.Log(LogLevel, "message")` anywhere within the framework, logs are generated.
-- Event subscription: `LogControl` subscribes to the `SpiralLab.Sirius3.Config.OnLogged` event at the time of loading.
-  - `OnLogged` Delegate Format: `Action<LogLevel, string>`
-- Thread Safety (Thread Safety):
-  - Processing markers or hardware control thread operate separately from the UI thread.
-  - Log messages will be saved immediately in `ConcurrentQueue` safely.
-  - The UI Update Timer (100ms cycle) empty the curve from the UI thread and renews the screen, allowing a stable output without cross-trade exception.
+WinForms subscribes on load. WPF subscribes when the runtime control is created. `Unloaded` pauses the WPF refresh timer. Dispose a standalone control on final close to detach the event handler. Remove any host subscriptions with `-=` as well. See the [Core configuration example](Sirius3ConfigUserManual.md).
 
-## 4. Log Level and Color Guide (Log Levels)
+## 4. Severity and display
 
-- Error / Critical (Red): situations where system stops, hardware errors, communication failures, etc. require immediate action.
-- Warning (Yellow): notice during processing, potential problems, unusual settings notifications.
-- Information (Default): Normal status information, such as normal work start/out, changes to settings.
-- Debug (Default): detailed tracking information for development and problem analysis.
+WinForms shows Trace and Debug in gray, Information in the default style, Warning on yellow, and Error and Critical in white on maroon. In either framework, use the level column to identify severity. For an initialization failure, preserve the preceding warnings and information together with the error.
 
-## 5. The main setup parameters (Configurations)
+## 5. Configuration
 
-The behavior of the logs is determined by the following properties of the `SpiralLab.Sirius3.Config` class.
-- MaxLogItems: the maximum number of logs to keep on the screen. when exceeding it will be automatically deleted from the oldest logs.
-- LogPath: The path where log files are physically recorded.
+| Core setting | Default | Effect |
+|---|---|---|
+| `Config.MaxLogItems` | 10,000 | Row limit for the log display. Use a positive value. |
+| `Config.LogPath` | `siriuslogs` below the application directory | File log location |
+| `Config.IsLogEnable` | `true` | Enables Sirius3 logging and log event delivery |
+| `Core.Initialize(minLogLevel: "Debug", maxLogArchiveDays: 90)` | Debug, 90 days | Sets the log threshold and archive retention at startup |
 
-## 6. Cautions
+## 6. Troubleshooting
 
-- Big logs occur: If more than a thousand logs per second occur continuously, it can affect the UI rendering performance, so manage your log level with the urgent need of information.
-- Search mode: If the search word is entered, a new log may not appear on the screen if it does not meet the conditions. To view all logs, empty the search window.
+If messages are missing, clear the search, select the relevant levels and check the application’s log threshold. Keep repeated per-point or per-frame logging out of normal operation. For host startup and cleanup see [WinForms](WinForms.md) and [WPF](WPF.md).
 
 ---
 2026 Copyright (c) SpiralLAB. All rights reserved.

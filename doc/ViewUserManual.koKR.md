@@ -1,6 +1,6 @@
 # 화면 표시와 카메라 사용 안내
 
-> API 기준: Sirius3 Core/UI 1.17.2 (공개 기능)
+> Sirius3 Core/UI 1.18.0 API 기준
 
 [English](ViewUserManual.md) | [한국어](ViewUserManual.koKR.md) | [전체 안내서](README.koKR.md)
 
@@ -28,6 +28,13 @@ Ctrl+E/Ctrl+Q로 카메라를 전환합니다. 휠은 포인터 기준 확대·�
 OBJ를 가져올 때 MTL·이미지를 함께 유지합니다. 저장한 문서는 가져온 텍스처를 보존합니다.
 이미지가 누락되거나 모델이 다르게 보이면 가져오기 로그와 실제 치수를 확인합니다.
 [엔티티](EntityUserManual.koKR.md)를 참고하십시오.
+
+### 스티치 배경 표시
+
+`IView.StitchedImage`에는 뷰당 배경 격자 하나를 연결합니다. [editor_stitchedimage](../demos/editor_stitchedimage/Form1.cs)에서 먼저 격자를 만든 뒤 3000 × 3000 픽셀 이미지 4개를 선택합니다. 2 × 2 격자의 각 행을 왼쪽부터 채웁니다. 한 파일이라도 해석에 실패하거나 크기가 다르면 기존 타일을 유지합니다.
+
+- `SetImage(row, column, bitmap)`은 픽셀을 복사합니다. `IStitchedImageSource.ImageReceived` 이벤트를 사용하면 동기 콜백이 반환될 때까지 비트맵 또는 `Scan0` 버퍼를 유효하게 유지합니다. 반환 후에는 원본 제공자가 재사용하거나 해제할 수 있습니다.
+- `ClearImages()`는 격자 연결을 유지하면서 셀을 비웁니다. 다른 격자 또는 `null`을 할당하면 기존 격자를 해제하고 원본 제공자에 등록한 이벤트 구독을 끊습니다. 뷰가 해제될 때도 연결된 격자를 해제합니다. 뷰마다 별도 격자를 사용하십시오.
 
 ## 4. 선택과 시뮬레이션
 

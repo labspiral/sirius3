@@ -1,6 +1,6 @@
 # SpiralLab.Sirius3.UI.Config 설정 가이드
 
-> API 기준: Sirius3 Core/UI 1.17.2 (공개 기능)
+> Sirius3 Core/UI 1.18.0 API 기준
 
 [English](Sirius3UIConfigUserManual.md) | [한국어](Sirius3UIConfigUserManual.koKR.md) | [전체 안내서](README.koKR.md)
 
@@ -9,6 +9,8 @@
 `SpiralLab.Sirius3.UI.Config`는 Document, Editor, TreeView, PropertyGrid, Import, Text, Marker와 WinForms 확장 지점에 적용되는 정적 설정입니다. UI Control과 Document를 만들기 전에 값을 지정하면 새로 생성되는 개체가 같은 정책을 사용합니다.
 
 Core 설정과 이름이 같으므로 별칭을 사용하면 혼동을 줄일 수 있습니다.
+
+이 예제는 유효한 라이선스가 있을 때만 계속 실행합니다. `Core.Initialize()`가 `false`를 반환하면 평가 모드로 초기화된 상태이므로 종료 전에 `Core.Cleanup()`을 한 번 호출합니다. 라이선스가 유효하면 아래의 전체 초기화 예제처럼 사용을 마친 뒤 `finally`에서 정리합니다.
 
 ```csharp
 using CoreConfig = SpiralLab.Sirius3.Config;
@@ -20,7 +22,10 @@ UIConfig.ImportMergeDistance = 0.001;
 UIConfig.KeyboardMarkerStart = SpiralLab.Sirius3.View.GLKeys.F5;
 
 if (!SpiralLab.Sirius3.Core.Initialize())
-    throw new InvalidOperationException("Sirius3 초기화에 실패했습니다.");
+{
+    SpiralLab.Sirius3.Core.Cleanup();
+    throw new InvalidOperationException("이 예제에는 유효한 라이선스가 필요합니다.");
+}
 ```
 
 Config 값은 프로세스 전체에 적용됩니다. 여러 편집기를 사용하는 프로그램에서 편집기마다 다른 값을 기대하면 안 됩니다. 이미 생성되거나 캐시된 글꼴, Pen, 형상 및 UI는 설정을 바꿔도 자동으로 다시 생성되지 않을 수 있습니다.
@@ -193,6 +198,8 @@ Fixed 간격에서 글리프 폭을 자동 추정할 때 다음 설정을 사용
 | `FixedTextThaiFallbackSample` | 태국 문자 대표 문자열 |
 | `FixedTextTamilFallbackSample` | `ழளறஞ` |
 | `FixedTextTeluguFallbackSample` | 텔루구 문자 대표 문자열 |
+| `FixedTextVietnameseFallbackSample` | 성조 부호가 포함된 베트남어 대표 문자열 |
+| `FixedTextSpanishFallbackSample` | 악센트 문자, ñ과 역구두점이 포함된 스페인어 대표 문자열 |
 
 제품에서 사용하는 Font와 문자 집합을 대표하는 글자를 지정하고, 해당 Font를 처음 불러오기 전에 설정하십시오. Sample은 실제 출력 문자열이 아니라 셀 폭과 보조 Line Metric을 추정하기 위한 값입니다.
 
@@ -204,6 +211,11 @@ Fixed 간격에서 글리프 폭을 자동 추정할 때 다음 설정을 사용
 | `IsImportColorPreserved` | `false` | `true`이면 DXF, DWG, Gerber, SVG 원본 색을 유지합니다. `false`이면 RGB 거리가 가장 가까운 `EntityPenColors` 색으로 바꿔 Pen 연결을 돕습니다. |
 | `IsSvgImportHatchEnabled` | `false` | 새 SVG 가져오기에서 채워진 영역에 HatchLine을 추가합니다. 기존 문서의 해치는 바꾸지 않습니다. |
 | `SvgImportHatchInterval` | `0.1` mm | SVG 선 해치 간격이며 지원 최소값은 0.001 mm입니다. 경계 여백은 간격의 절반입니다. |
+| `GCodeImportDialect` | `Auto` | 새 G-code 파일에 적용할 자동 감지, CNC, Laser 또는 Marlin 해석 규칙입니다. |
+| `IsGCodeSkipOptionalBlocks` | `false` | `true`로 지정하면 `/`로 시작하는 선택 블록을 건너뜁니다. |
+| `GCodeImportHelixTolerance` | `0.001` mm | 헬리컬 원호의 최대 현 오차입니다. 유효 범위는 0.000001~10 mm이고 평면 원호는 bulge를 유지합니다. |
+
+파일 형식과 단위는 [문서 가져오기](DocumentUserManual.koKR.md)를 참고하십시오.
 
 Merge Distance를 크게 하면 가까운 별도 Contour가 잘못 연결될 수 있습니다. 실제 파일의 좌표 단위와 최소 형상 간격을 확인한 뒤 조정하십시오.
 
@@ -212,7 +224,7 @@ Merge Distance를 크게 하면 가까운 별도 Contour가 잘못 연결될 수
 | 설정 | 기본값 | 설명 |
 |---|---:|---|
 | `DxfSplineToPolygonalCounts` | `6` | DXF Spline을 Polyline으로 근사할 때의 분할 기준 |
-| `DxfTextDefaultFont` | `Arial` | DXF/DWG Text를 가져올 때 사용할 대체 Font |
+| `FontDefault` | `Segoe UI` | DXF 텍스트에 지정한 Windows 글꼴을 찾지 못할 때 사용할 대체 글꼴입니다. 이 글꼴도 없으면 시스템 기본 산세리프 글꼴을 사용합니다. |
 | `IsDxfWithUniformGroup` | `true` | 동일 Primitive를 `EntityUniformGroup`으로 묶어 Rendering 효율을 높일지 결정 |
 | `ODAConverterPath` | 자동 검색 결과 | DWG 또는 DXF 버전 변환에 사용할 ODA File Converter 경로입니다. 읽기 전용이며 Registry와 표준 설치 폴더에서 찾습니다. 찾지 못하면 `null`일 수 있습니다. |
 
@@ -316,7 +328,7 @@ Timeout은 Motor를 강제로 안전 정지시키는 장치 보호 기능과 동
 
 보정 Field와 광학계의 유효 영역을 넘지 않는 작은 값부터 검증하십시오. Jog는 실제 Scanner를 움직일 수 있습니다.
 
-1.17.2의 3D 세로 조그 슬라이더는 절대 지령 Z(mm)를 설정합니다. 위 XY 조그 거리와
+1.18.0의 3D 세로 조그 슬라이더는 절대 지령 Z(mm)를 설정합니다. 위 XY 조그 거리와
 별개로 대응 README의 범위를 사용합니다. [3D 보정과 수동 Z 범위](Correction3dUserManual.koKR.md#6-통합-3d-보정-절차)를
 참고하십시오.
 
@@ -324,7 +336,7 @@ Timeout은 Motor를 강제로 안전 정지시키는 장치 보호 기능과 동
 
 | 설정 | 기본값 | 설명 |
 |---|---|---|
-| `RemoteSeparator` | `|` | 명령과 인수 사이의 구분 문자열 |
+| `RemoteSeparator` | `\|` | 텍스트 명령과 인수 사이의 구분 문자열입니다. |
 | `RemoteTerminator` | `;` | 한 명령의 종료 문자열 |
 | `RemoteOk` | `OK` | 성공 응답 |
 | `RemoteNG` | `NG` | 실패 응답 |
@@ -333,7 +345,7 @@ Timeout은 Motor를 강제로 안전 정지시키는 장치 보호 기능과 동
 | `RemoteBusy` | `Busy` | 실행 중 상태 응답 |
 | `RemoteError` | `Error` | 오류 상태 응답 |
 
-구분자와 응답 문자열을 바꾸면 송신 측과 수신 측을 함께 변경하십시오. 수신 Buffer에 여러 명령이 이어지거나 한 명령이 나뉘어 들어올 수 있으므로 Terminator 기준으로 완전한 Frame을 조립한 뒤 Parsing합니다.
+이 설정은 [구분자 기반 텍스트 명령](RemoteProtocolManual.koKR.md)에 적용합니다. 송수신 양쪽의 구분자, 종료 문자, 응답 문자열을 일치시킵니다. 나뉜 프레임은 버퍼에 모으고 여러 프레임이 함께 도착하면 종료 문자를 기준으로 분리합니다. [직접 MQTT 연결](Remote/README.koKR.md)은 메시지당 UTF-8 JSON 객체 하나와 별도 결과·상태·이벤트 토픽을 사용합니다. JSON 뒤에 텍스트 종료 문자를 붙이지 않습니다.
 
 ## 22. WinForms 사용자 정의 UI 이벤트
 
@@ -374,6 +386,8 @@ static Control CreateLaserControl(ILaser laser)
 | `OnCreateLaserUIWPF` | WPF `Control` | 지정한 Laser의 사용자 패널 |
 | `OnCreateScannerUIWPF` | WPF `Control` | 지정한 Scanner의 사용자 패널 |
 | `OnCreateMarkerUIWPF` | WPF `Control` | 지정한 Marker의 사용자 패널 |
+| `OnCreateGridsWPF` | `IEntity` | `CreateGridsWindow`와 그리드 입력값을 받아 그리드 개체를 생성합니다. |
+| `OnScannerFieldCorrection2DApplyWPF` | `bool` | `Correction2DRtcWindow`를 받습니다. 보정 적용을 완료한 경우에만 `true`를 반환합니다. `false`이면 기본 적용 절차가 이어집니다. |
 
 장치를 지정하기 전에 프레임워크에 맞는 Handler를 등록합니다. 사용자 Laser Factory가 우선하며, 등록하지 않으면 기본 가상·제조사별 WPF 패널 또는 일반 패널을 선택합니다. 소유 호스트가 종료되면 Handler를 해제합니다. [WPF](WPF.koKR.md)를 참고합니다.
 
@@ -400,18 +414,19 @@ try
     UIConfig.OnCreateLaserUI += CreateLaserControl;
 
     // 3. Core 초기화
-    coreInitialized = SpiralLab.Sirius3.Core.Initialize();
-    if (!coreInitialized)
-        throw new InvalidOperationException("Sirius3 초기화 실패");
+    bool licensed = SpiralLab.Sirius3.Core.Initialize();
+    coreInitialized = true;
+    if (!licensed)
+        throw new InvalidOperationException("이 예제에는 유효한 라이선스가 필요합니다.");
 
-    // 4. 장치와 Document를 만들고 EditorControl에 등록
+    // 장치를 등록하고 종료 전에 장치와 UI의 비동기 정리를 완료합니다.
 }
 finally
 {
     UIConfig.OnCreateEntityPen -= CreateEntityPen;
     UIConfig.OnCreateLaserUI -= CreateLaserControl;
 
-    // 장치, Document, Control을 먼저 Dispose합니다.
+    // 모든 창이 닫힌 뒤 응용 프로그램이 Core를 정리합니다.
     if (coreInitialized)
         SpiralLab.Sirius3.Core.Cleanup();
 }
@@ -437,7 +452,7 @@ PDF는 페이지 래스터 이미지로 가져옵니다. `EntityImagePDF.PageNum
 
 폰트 파일과 설치 TTF 변환은 [Font Editor](FontEditorUserManual.koKR.md)에 설명합니다.
 
-## 1.17.2의 공개 설정 형식
+## 공개 설정 형식
 
 호스트 코드는 현재 enum 형식을 사용합니다.
 

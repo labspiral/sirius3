@@ -1,6 +1,6 @@
 # ViewerControl 사용 설명서
 
-> API 기준: Sirius3 Core/UI 1.17.2 (공개 기능)
+> Sirius3 Core/UI 1.18.0 API 기준
 
 [English](ViewerUserManual.md) | [한국어](ViewerUserManual.koKR.md) | [전체 안내서](README.koKR.md)
 
@@ -20,10 +20,9 @@ ViewerControl은 뷰포트에서 형상을 편집하지 않고 도면이나 가�
 
 ## 3. 연결과 종료
 
-WinForms와 WPF 모두 Viewer를 제공합니다. [WinForms](WinForms.koKR.md),
-[WPF](WPF.koKR.md)에 따라 DPI와 프로그램 수명을 구성합니다. 모든 컨트롤의 연결을
-해제할 때까지 공유 문서를 유지하고, 이후 호스트가 소유한 문서를 한 번 해제합니다.
-Viewer도 해당 창을 닫을 때 해제합니다.
+[editor_viewer](../demos/editor_viewer/Form1.cs)는 각 WinForms 뷰어에 편집기의 `Document`를 지정합니다. 호스트가 `Show(this)`로 소유 창을 관리하고 `FormClosed`에서 `viewerControl.Document = null`로 문서 연결을 해제합니다. 뷰어 하나를 닫아도 편집기와 다른 뷰어가 문서를 계속 사용할 수 있습니다.
+
+응용 프로그램 종료 시 편집기의 `DisposeDevices()` 완료를 기다리고 소유한 뷰어 창을 닫습니다. 편집기에서 문서 연결을 해제한 후 문서를 한 번만 해제합니다. WPF 뷰어는 `Unloaded` 이후 다시 로드될 수 있습니다. 최종 종료 시 `Dispose()`를 호출해 뷰 자원을 해제합니다. [WinForms](WinForms.koKR.md)와 [WPF](WPF.koKR.md)를 참고하십시오.
 
 편집은 [EditorControl](EditorUserManual.koKR.md)을 사용합니다.
 [화면·카메라](ViewUserManual.koKR.md), [시뮬레이션](SimulationUserManual.koKR.md),

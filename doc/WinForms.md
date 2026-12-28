@@ -1,12 +1,12 @@
 # Sirius3 WinForms integration guide
 
-> API reference: Sirius3 Core/UI 1.17.2 (public features)
+> Sirius3 Core/UI 1.18.0 API reference
 
 [English](WinForms.md) | [한국어](WinForms.koKR.md) | [WPF](WPF.md) | [All guides](README.md)
 
 ## 1. Packages and demo projects
 
-Install the published `SpiralLab.Sirius3`, `SpiralLab.Sirius3.UI`, and `SpiralLab.Sirius3.Dependencies` NuGet packages. Sirius3 1.17.0 includes Grip editing, Font Editor and PDF page import alongside WinForms HiDPI and asynchronous remote/MCP cleanup. Keep the Dependencies package's runtime files with the application output.
+Use compatible `SpiralLab.Sirius3`, `SpiralLab.Sirius3.UI` and `SpiralLab.Sirius3.Dependencies` NuGet packages. Keep the Dependencies runtime files with the application. The current shared [demo helper](../demos/helper.cs) calls both direct MQTT overloads, so projects that compile it require Core/UI 1.18.0 or later even if they select another protocol in `config.ini`. See [MQTT configuration](Remote/README.md).
 
 The public demos use Visual Studio 2022 or later and target `net481;net8.0-windows;net9.0-windows`. The library also supports `net10.0-windows`; that target is outside the current public demo configuration.
 
@@ -33,7 +33,7 @@ The public demos use Visual Studio 2022 or later and target `net481;net8.0-windo
 | [editor_ui](../demos/editor_ui/Form1.cs) | `Form1` for one device set, `Form2` for multiple sets; editable control sources in namespace `Demos` |
 | [editor_multiple2](../demos/editor_multiple2/Form1.cs) | Indexed device registration and switching |
 | [editor_viewer](../demos/editor_viewer/Form1.cs) | Separate viewer windows sharing a document |
-| [editor_fieldcorrection_3d](../demos/editor_fieldcorrection_3d/README.md) | Opens the package's 3D calibration form with a ready 3D RTC; uses the shared `config.ini` |
+| [editor_fieldcorrection_3d](../demos/editor_fieldcorrection_3d/Form1.cs) | Opens the [3D calibration dialog](Correction3dUserManual.md) with a ready 3D RTC configured through `config.ini`. |
 | [editor_remote_mcp](../demos/editor_remote_mcp/MainForm.cs) | Authenticated HTTP MCP server and asynchronous shutdown |
 
 Package controls use namespace `SpiralLab.Sirius3.UI.WinForms`. The source examples in `editor_ui` use `Demos` and still consume NuGet packages.
@@ -51,7 +51,7 @@ the host selects `vi-VN` or `es-ES` before creating controls. Keep these
 cultures in your own explicit satellite resource list if you use them. The
 project setting alone does not translate the demo's own labels.
 
-Sirius3 1.17.2 filters unused SkiaSharp, HarfBuzzSharp, and PDFium native
+Sirius3 1.18.0 filters unused SkiaSharp, HarfBuzzSharp, and PDFium native
 files from Windows build and publish output, also for indirect references.
 They keep the Windows x86/x64 files supplied in `x32` and `x64` and retain
 the three libraries' ARM64 runtime files when ARM64 is selected explicitly.
@@ -73,10 +73,12 @@ static void Main()
     Application.EnableVisualStyles();
     Application.SetCompatibleTextRenderingDefault(false);
 #endif
-    if (!SpiralLab.Sirius3.Core.Initialize())
-        return;
+    bool licensed = SpiralLab.Sirius3.Core.Initialize();
     try
     {
+        if (!licensed)
+            return;
+
         using (var form = new MainForm())
             Application.Run(form);
     }
@@ -86,6 +88,8 @@ static void Main()
     }
 }
 ```
+
+This example requires a valid license. If `Core.Initialize()` returns `false`, Core has started in evaluation mode. Call `Core.Cleanup()` once before exiting.
 
 This entry point owns Core initialization and cleanup. Its form must finish asynchronous device cleanup before allowing closure; do not duplicate Core initialization or cleanup in the form.
 
@@ -128,22 +132,27 @@ Keep nested user-control fonts in logical points and allow one DPI scaling pass.
 
 Initialize Core before constructing the editor. Read `config*.ini` and use the demo factories in [helper.cs](../demos/helper.cs) to create and initialize the scanner, laser, power meter, digital I/O, and marker. The `beginner` demo creates its devices explicitly instead. Use virtual device factories when checking UI without equipment.
 
-After successful device initialization, register the complete set on the owning UI thread. In the following fragment, every device variable is an initialized instance owned by the host:
+Run this initialization step on the owning UI thread inside a startup error handler. The demo helper disposes any devices it created and clears its outputs on failure. Register only a successful set. Optional ports and the power meter can be null.
 
 ```csharp
+if (!EditorHelper.CreateDevices(out var rtc, out var laser,
+    out var diExt1, out var diLaserPort, out var doExt1, out var doExt2,
+    out var doLaserPort, out var powerMeter, out var marker))
+    throw new InvalidOperationException("Device initialization failed.");
+
 editor.RegisterDevices(rtc, laser, powerMeter,
     diExt1, diLaserPort, doExt1, doExt2, doLaserPort, marker);
-if (!marker.IsReady)
-    throw new InvalidOperationException("Marker is not ready.");
+if (!marker.Ready(editor.Document, editor.View, rtc, laser, powerMeter))
+    throw new InvalidOperationException("Marker preparation failed.");
 ```
 
-`RegisterDevices` connects the document and view and calls `Marker.Ready`; check its resulting state and logs rather than repeating `Ready`. For `SiriusMultiEditorControl`, register each set with `RegisterDevices(index, ...)` and select it with `SwitchDevices(index)`.
+`RegisterDevices` returns `void`. It calls `Ready` internally but does not expose the result. The [editor_ui](../demos/editor_ui/Form1.cs) demo checks the Boolean result of an explicit `Ready` call before continuing. `IsReady` also reflects current document and device status. If preparation fails, stop startup and follow the normal asynchronous shutdown path for registered devices. See [multiple device sets](SiriusMultiEditorUserManual.md).
 
 Select an entity in the editor or TreeView before changing its properties. Use document actions to preserve Undo/Redo and geometry regeneration. Shared documents have one disposal owner; do not dispose a document while another viewer still uses it.
 
 ## 5. MCP and asynchronous shutdown
 
-Create MCP after device registration. `MCPFactory.CreateServer` constructs the server; `await server.Start()` starts authenticated HTTP. Configure `AccessMode` explicitly, and assign an editor-owned server to `editor.MCPServer`. See [MCP setup](MCP.md) for client configuration and [remote protocols](RemoteProtocolManual.md) for socket, serial, WebSocket, and MQTT commands. Remote/MCP availability follows the license options.
+Create MCP after the device set and marker are prepared. `MCPFactory.CreateServer` constructs the server. Set `AccessMode` before `await server.Start()` and check the result. For the [direct MQTT demo](Remote/README.md), assign `editor.Remote = remote` before awaiting `remote.Start()` once. Both features require the Remote license option. See [MCP setup](MCP.md) and [remote protocols](RemoteProtocolManual.md).
 
 In 1.15.0, `DisposeDevices()` returns `Task`. Call and await it on the owning UI thread before releasing the editor or document. It first awaits the registered MCP server and remote connections, then disposes the remaining devices. A normal control `Dispose()` does not replace device cleanup.
 

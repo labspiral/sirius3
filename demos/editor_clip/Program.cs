@@ -15,9 +15,12 @@ namespace Demos
 
             // Initialize before creating the editor; clean up after releasing its GL resources.
             // 편집기를 생성하기 전에 초기화하고 GL 리소스를 해제한 후 정리합니다.
-            if (!Core.Initialize()) return;
+            bool licensed = Core.Initialize();
             try
             {
+                if (!licensed)
+                    return;
+
                 using (var form = new Form1()) Application.Run(form);
             }
             finally { Core.Cleanup(); }

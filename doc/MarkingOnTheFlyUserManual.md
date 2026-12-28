@@ -1,6 +1,6 @@
 # SpiralLab.Sirius3 MoF (Marking on the Fly) Integrated User Guide
 
-> API reference: Sirius3 Core/UI 1.17.2 (public features)
+> Sirius3 Core/UI 1.18.0 API reference
 
 [English](MarkingOnTheFlyUserManual.md) | [한국어](MarkingOnTheFlyUserManual.koKR.md) | [All guides](README.md)
 
@@ -117,6 +117,14 @@ The offsets demo retains the encoder origin while processing multiple placements
 The interrupt handler is a host callback with Windows scheduling latency. Replace illustrative sleeps with explicit completion/failure handling for the external operation. It is suited to paused coordination, not capture of a short input pulse. Use controller edge waits for timing-sensitive input sequencing. The current RTC4/4e dedicated edge helper does not record an edge wait; use verified level-wait composition or RTC5/6 for that demo flow. See [digital I/O](DigitalIOUserManual.md).
 
 Check IRtcMoF/IRtcMoFExtension/IRtcInterrupt support, controller generation, installed SDK/firmware, enabled MoF option/license, encoder polarity, counts per millimetre and virtual-field limits. Handle OnEncoderSignalError and OnOutOfVirtualImageField, aborts and errors, and stop/dispose host work during cleanup.
+
+### Starting, stopping and closing
+
+The five forms use the [shared demo helper](../demos/helper.cs) for start and stop. Create the sample entities while the marker is idle. Check that the scanner implements `IRtcMoF` and that the required options and encoder settings are available. The interrupt sample also needs `IRtcInterrupt`.
+
+On Start the forms capture the current page, check reset and regeneration, prepare the marker, then await the job. On Stop they await cancellation before attempting a reset of the same idle marker. If a wait stalls, first check encoder direction and counts or the configured input edge. A failed stop requires inspection before restarting.
+
+The trigger sample accepts an initial serial number from 0 to 100. After 100 it wraps to 1. The entry field becomes editable again when the current marker is idle. The serial value being queued can lead the controller’s reported value. Do not use the displayed next value as a count of accepted parts.
 
 ---
 2026 Copyright (c) SpiralLAB. All rights reserved.

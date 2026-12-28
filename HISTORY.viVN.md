@@ -1,5 +1,12 @@
 # Lịch sử phiên bản Sirius3
 
+## v1.18.0 (2026.12.28)
+
+- changed) `RemoteMqtt` sử dụng các chủ đề riêng cho lệnh, kết quả, trạng thái và sự kiện khắc
+- fixed) Sửa lỗi kết quả có thể bị lệch vị trí khi cắt `EntityImageText` bằng `IDocument.ActClip`
+- fixed) Sửa lỗi thứ tự biến đổi khi sao chép `MatrixStack4`
+- fixed) Khắc phục các lỗ hổng bảo mật trong các thư viện phụ thuộc như PDFium và libpng
+
 ## v1.17.2 (2026.11.23)
 
 - added) Thêm tài nguyên tiếng Việt và tiếng Tây Ban Nha

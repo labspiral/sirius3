@@ -1,6 +1,6 @@
 # Marker Offset 사용자 매뉴얼
 
-> API 기준: Sirius3 Core/UI 1.17.2 (공개 기능)
+> Sirius3 Core/UI 1.18.0 API 기준
 
 [English](OffsetUserManual.md) | [한국어](OffsetUserManual.koKR.md) | [전체 안내서](README.koKR.md)
 
@@ -85,6 +85,10 @@ MyBarcode|DM-001|MyText|TEXT-001
 시작 전에 Offset과 데이터를 준비·검증합니다. Marker가 Busy인 동안 위치나 데이터를 바꾸지 않습니다. Marker 이벤트, 완료 상태와 변환 오류를 확인합니다. Offset은 값으로 복사되며 장치·문서 수명은 호스트가 소유합니다.
 
 관련 문서: [TextConvert](TextConvert.koKR.md), [텍스트](TextUserManual.koKR.md), [바코드](BarcodeUserManual.koKR.md), [MoF](MarkingOnTheFlyUserManual.koKR.md).
+
+### 네 위치 가공 예제
+
+[editor_offset](../demos/editor_offset/Form1.cs)은 바코드를 (−20, 20), (20, 20), (−20, −20), (20, −20) mm 위치에 배치합니다. 회전 예제는 이 순서대로 0°, 90°, 180°, 270°를 적용합니다. 데이터 변경 버튼은 `OnTextConvert`에서 `MyBarcode`에 시각과 1부터 시작하는 위치 번호를 넣습니다. 해당 호출 동안에만 이벤트를 연결하고 종료 이벤트 전에 준비가 실패하더라도 `finally`에서 해제합니다. `ExtensionData`의 값을 직접 사용하려면 `TextConverters.Offset`을 선택합니다.
 
 <a id="offset-callbacks"></a>
 

@@ -1,6 +1,6 @@
 # TextConverters & ITextConvertible Developer Manual
 
-> API reference: Sirius3 Core/UI 1.17.2 (public features)
+> Sirius3 Core/UI 1.18.0 API reference
 
 [English](TextConvert.md) | [한국어](TextConvert.koKR.md) | [All guides](README.md)
 
@@ -36,39 +36,32 @@ When `IsAllowConvert = true`, the application must not overwrite `ConvertedText`
 
 ## 4. Conversion Timing and Failure Handling
 
-Marker tries to convert every time the `ITextConvertible` object is processed. If the conversion results differ from the existing `ConvertedText`, then the Text/Barcode form is re-created and then the list is created.
+When conversion is enabled, the marker obtains a value for each target and prepares a processing copy with the required text or barcode geometry. The library releases this temporary copy after marking. A null or empty result, failed script, exhausted file, missing offset data or invalid link stops the operation. Check the entity name and conversion mode in the log.
 
-In the following case, record the error and stop the current mark.
-
-- Conversion result is `null` or empty string
-- SimpleScript assessment fails
-- The next file is no line or empty.
-- Offset ExtensionData is empty
-- No link or use the link.
-
-Verify the dynamic data with Preview or Virtual Marker before running, and leave the Entity Name and Conversion method in the error log.
+Use test data and a separate copy of the input queue when verifying file and serial-number conversion. Marker Preview can operate hardware.
 
 ## 5. TextConverters.Event
 
-In `IMarker.OnTextConvert` you see the current Marker, WorkingSet and the target object and return the string.
+`IMarker.OnTextConvert` receives the marker and conversion target. Use the supplied target when deciding which value to return. Temporarily disable conversion when changing a converter and its inputs. Enabling it after setup avoids evaluating partially configured scripts.
 
 ```csharp
-document.FindByName("MyBarcode", out IEntity barcodeEntity);
-var barcode = barcodeEntity as ITextConvertible;
-barcode.IsAllowConvert = true;
+if (!document.FindByName("MyBarcode", out IEntity barcodeEntity) ||
+    !(barcodeEntity is ITextConvertible barcode))
+    throw new InvalidOperationException("Missing conversion target MyBarcode.");
+barcode.IsAllowConvert = false;
 barcode.TextConverter = TextConverters.Event;
+barcode.IsAllowConvert = true;
 
 marker.OnTextConvert -= Marker_OnTextConvert;
 marker.OnTextConvert += Marker_OnTextConvert;
 
 string Marker_OnTextConvert(IMarker activeMarker, ITextConvertible target)
 {
-    var entity = (IEntity)target;
-    var offsetIndex = activeMarker.WorkingSet.OffsetIndex;
+    if (target is IEntity entity &&
+        (entity.Name == "MyBarcode" || entity.Name == "MyText"))
+        return DateTime.Now.ToString("HH:mm:ss");
 
-    return entity.Name == "MyBarcode"
-        ? $"LOT-{offsetIndex:D3}-{DateTime.Now:HHmmss}"
-        : target.SourceText;
+    return target?.SourceText;
 }
 ```
 
@@ -79,23 +72,25 @@ This event can be called from the Marker's non-motion workflow. Do not touch the
 Evaluate `SourceText` as C# Script in `Marker.ScriptInstance`.
 
 ```csharp
-document.FindByName("MyText", out IEntity textEntity);
-var text = textEntity as ITextConvertible;
-text.IsAllowConvert = true;
+if (!document.FindByName("MyText", out IEntity textEntity) ||
+    !(textEntity is ITextConvertible text))
+    throw new InvalidOperationException("Missing conversion target MyText.");
+text.IsAllowConvert = false;
 text.TextConverter = TextConverters.SimpleScript;
 text.SourceText = @"Time(""HH:mm:ss"")";
+text.IsAllowConvert = true;
 ```
 
-The series yes:
+To use a serial number instead, change the script on the same entity.
 
 ```csharp
-barcode.SourceText = @"NextSerialNo(1)";
+text.SourceText = @"NextSerialNo(1)";
 ```
 
-A lot of yes:
+A multiline script can combine the date, serial number and shift.
 
 ```csharp
-barcode.SourceText = @"
+text.SourceText = @"
 string date = Date(""yyMMdd"");
 string serial = NextSerialNo(""D5"");
 string shift = Shift(""A"", ""B"", ""C"");
@@ -110,13 +105,15 @@ Script files and `IScript` implementation please see `ScriptUserManual.md` and P
 Read one line by one from the first line of `ExternalFile` The lines used for real marking are removed from the file, so separate the original file from the Queue file for production.
 
 ```csharp
-document.FindByName("MyBarcode", out IEntity barcodeEntity);
-var barcode = barcodeEntity as ITextConvertible;
-barcode.IsAllowConvert = true;
+if (!document.FindByName("MyBarcode", out IEntity barcodeEntity) ||
+    !(barcodeEntity is ITextConvertible barcode))
+    throw new InvalidOperationException("Missing conversion target MyBarcode.");
+barcode.IsAllowConvert = false;
 barcode.TextConverter = TextConverters.File;
 barcode.ExternalFile = Path.Combine(
     AppDomain.CurrentDomain.BaseDirectory,
     "test.txt");
+barcode.IsAllowConvert = true;
 ```
 
 When two objects share a file at the same time, each object consumes a line separately. to display the same data in Barcode and Text, one is made as Event/File Master and the other is safe to use the Link.
@@ -161,37 +158,36 @@ The default distinctor is `|` in `UI.Config.RemoteSeparator`. The conversion ord
 
 ## 9. TextConverters.Link
 
-The current `ConvertedText` of other `ITextConvertible` objects is imported as Entity Name. It is useful when keeping the Barcode and the Text that a person reads with the same value.
+`LinkEntity` identifies another entity by name. In this example `MyText` uses the current `ConvertedText` of `MyBarcode`. Define the `Marker_OnTextConvert` handler from section 5 first.
 
 ```csharp
-document.FindByName("MyBarcode", out IEntity barcodeEntity);
-var barcode = barcodeEntity as ITextConvertible;
-barcode.IsAllowConvert = true;
-barcode.TextConverter = TextConverters.Event;
+if (!document.FindByName("MyBarcode", out IEntity barcodeEntity) ||
+    !(barcodeEntity is ITextConvertible barcode) ||
+    !document.FindByName("MyText", out IEntity textEntity) ||
+    !(textEntity is ITextConvertible text))
+    throw new InvalidOperationException("Create MyBarcode and MyText first.");
 
-document.FindByName("MyText", out IEntity textEntity);
-var text = textEntity as ITextConvertible;
-text.IsAllowConvert = true;
+barcode.IsAllowConvert = text.IsAllowConvert = false;
+barcode.TextConverter = TextConverters.Event;
+marker.OnTextConvert -= Marker_OnTextConvert;
+marker.OnTextConvert += Marker_OnTextConvert;
+
 text.TextConverter = TextConverters.Link;
 text.LinkEntity = "MyBarcode";
+barcode.IsAllowConvert = true;
+text.IsAllowConvert = true;
 ```
 
-The link object must be converted earlier than the link object in the marking order, otherwise the previous value or empty value may be used. **Link → Link chain will record as a error from Sirius3 1.12.1 and stop marking.**
+Process the source barcode before the linked text to avoid an empty or stale value. Linking to another `Link` entity logs an error and stops marking. Markers sharing a document read the latest value on the source at lookup time. Later updates do not change an already prepared processing copy.
 
-When multiple markers use the same Document, the Link does not read the latest `ConvertedText` throughout the Document at the time of viewing, but not a Snapshot by markers. The string and shape of the already created processing Clone will remain, even if the Master value changes.
+## 10. Demo execution flow
 
-## 10. Demo Execution Flow
-
-The flow of `demos/editor_barcode_textconvert/Form1.cs` is as follows.
-
-1. Create a virtual or INI setup device with `EditorHelper.CreateDevices`.
-2. Register the device with `SiriusEditorControl.RegisterDevices`.
-3. `Marker.Ready` Connect Document, View, RTC, Laser and PowerMeter.
-4. Add `CreateDataMatrix` and `CreateText` to `MyBarcode`, `MyText`.
-5. Change the TextConverter and auxiliary properties on each button.
-6. Repair PropertyGrid and check the results with Marker Preview/Start.
-
-When closing, disable the Marker/Device, Document and call `Core.Cleanup()`.
+1. Wait for device setup and marker preparation in [editor_barcode_textconvert](../demos/editor_barcode_textconvert/Form1.cs). Save any current work before clicking **Create**. It resets the document with `ActNew()`, then adds `MyBarcode` (Data Matrix) and `MyText` (Windows text) together.
+2. Use the conversion buttons after creating the pair or reopening a matching sample. Keep both names unique in the active layer. If a target is missing, renamed, duplicated or of the wrong type, restore the pair first. The demo skips changes during marking, simulation and shutdown, or when editing is locked.
+3. **Event Handler** supplies the current time for each target. **Link** processes the barcode first and reuses its value for the text. Keep the barcode before the text in the layer. **Simple Script** sets `NextSerialNo(1)` for the barcode and `Time("HH:mm:ss")` for the text.
+4. **External File** uses `test.txt` beside the executable. The demo leaves the current mode unchanged if the file is missing. Provide separate test data since the two targets consume separate lines.
+5. **Offset with Extension Data** sets two positions at X = −10 mm and +10 mm with separate values for each target. Switching modes, creating a new document or opening a file restores the preceding offset array if the demo's array is still assigned.
+6. On shutdown await `DisposeDevices()`, detach callbacks and release the host-owned document before calling `Core.Cleanup()`.
 
 ## Related features
 

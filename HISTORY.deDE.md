@@ -1,5 +1,12 @@
 # Sirius3 Versionsverlauf
 
+## v1.18.0 (2026.12.28)
+
+- changed) `RemoteMqtt` verwendet separate Topics für Befehle, Ergebnisse, Status und Markierereignisse
+- fixed) Positionsverschiebung beim Zuschneiden von `EntityImageText` mit `IDocument.ActClip` behoben
+- fixed) Fehler in der Reihenfolge der Transformationen beim Kopieren von `MatrixStack4` behoben
+- fixed) Sicherheitslücken in verwendeten Bibliotheken wie PDFium und libpng behoben
+
 ## v1.17.2 (2026.11.23)
 
 - added) Vietnamesische und spanische Ressourcen hinzugefügt

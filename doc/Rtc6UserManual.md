@@ -1,6 +1,6 @@
 # SCANLAB RTC6 Controller User Manual
 
-> API reference: Sirius3 Core/UI 1.17.2 (public features)
+> Sirius3 Core/UI 1.18.0 API reference
 
 [English](Rtc6UserManual.md) | [한국어](Rtc6UserManual.koKR.md) | [All guides](README.md)
 
@@ -53,44 +53,25 @@ RTC6's laser delay resolution is 1/64 μs and the scanner's move setup is 10 μs
 
 ## 6. Variable Polygon Delay
 
-Variable Polygon Delay applies a part of Polygon Delay according to the angle to the corner in one Polyline **continuous Mark linear**, which does not mean how much the object has turned on the screen.
-
-In the default behavior, it adds a delay to the corner, so the output time increases. `EdgeLevel` is a separate protection setting that allows you to delete the laser from the corner near the reverse and complete the current Polyline. check the column accumulation and corner shape with the test pattern to set the values.
+Variable Polygon Delay adjusts delay according to the angle between consecutive mark segments in one polyline. The normal delay increases exposure at the corner. `EdgeLevel` can end the current polyline and turn the laser off near a reversal. Verify corner geometry and heat accumulation on a controlled test pattern.
 
 ## 7. Sky Writing and SCANAhead
 
-Sky Writing adds the acceleration and acceleration range to the front-back of the processing line to pass the actual Mark range at the target speed. in Sirius3, it uses the Sky Writing settings in `EntityLayerPen`.
+Sky Writing adds laser-off run-in and run-out motion so the marked segment can be traversed at the target speed. Configure it in `EntityLayerPen`. Modes 1 and 2 handle vector entry and exit. Mode 3 uses an angular limit. Mode 4 allows supported short list commands to preserve the motion sequence. Mode 4 requires compatible RTC6 software and firmware. The RTC6 Manual revision 1.1.5 specifies DLL 646 and OUT 649 as prerequisites. RTC5 supports modes 1–3. RTC4 has no Sky Writing.
 
-- Mode 1/2: Run-in/Run-out and Sky Jump before the vector.
-- Mode 3: Select whether to apply Sky Writing depending on the corner angle.
-- Mode 4: Mode 3 is the RTC6 mode that allows short List commands that are supported on the basis of Mode 3.
-
-SCANAhead analyses the future trail in the compatible RTC6 and excelliSCAN configuration and automatically calculates delays. `Preview Time` is a time window to look at the future routes, and the bigger it is not always a good value. In Develop Mode it is converted to 10 μs Tick, and in Load Mode it uses the parameters stored in the controller, so it does not apply Preview Time·Vmax·Amax entries. Use the validated values in accordance with the installed RTC6 DLL, firmware, scan heads and correction files.
+SCANAhead predicts the path for compatible RTC6 and excelliSCAN systems. In Develop mode preview time is converted to 10 µs ticks. Load mode uses controller parameters and ignores entered Preview Time, Vmax and Amax. Verify the SDK, firmware, head and correction data before selecting a mode.
 
 ## 8. Wobbel
 
-Wobbel synthesizes cyclic movements, such as one-tunn·8 characters, in the basic Mark path to change processing width and energy distribution. in `EntityPen` it sets `WobbelShape`, `WobbelFrequency`, `WobbelParallel`, `WobbelPerpendicular`.
+Set `WobbelShape`, `WobbelFrequency`, `WobbelParallel` and `WobbelPerpendicular` in `EntityPen`. For an ellipse, equal amplitudes give a circle and zero parallel amplitude produces transverse oscillation. Check combination limits with Sky Writing, pixel output and raster operation. The [measurement demo](MeasurementUserManual.md) compares ellipses, two figure-eight directions and Sky Writing using four channels.
 
-- If the parallel and perpendicular expansion are equal, it becomes the Ellipse close to the circular.
-- If the two spots are different, it becomes a puzzle.
-- If the parallel extension is 0 it becomes a vertical Sine line route in the direction of progress.
-- The combination with Sky Writing, Pixel Output, and Raster may be limited, so check the actual RTC6 function flags and logs.
+## 9. LASER port signals
 
-## 9. LASER Port Signals
+Laser mode and polarity determine the functions of LASERON, LASER1 and LASER2. For external synchronization check the laser's SYNC OUT against DIGITAL IN1 on the LASER connector, including voltage, polarity, ground and input edge. **Pulse Picking and LASER1 Pulse Synchronization are incompatible.** See the [separate timing modes](UltraShotPulseLaserRtc6.md) before changing settings.
 
-The accurate pin behavior of `LASER1`, `LASER2`, `LASERON` will vary depending on the Laser Mode, polarity, pulse width/frequency settings and linearity.
+## 10. Field correction and status
 
-- `LASERON`: Primarily used as the laser-enable gate during Mark segments.
-- `LASER1`, `LASER2`: Laser Mode is used as a pulse, frequency and mode signal.
-- LASER-port `DIGITAL IN1`: Counts external laser synchronization pulses for features such as `PixelPulses`. A physical connection between the **laser SYNC OUT and DIGITAL IN1** is required.
-
-Do not connect the laser until you have verified voltage levels, polarity, reference ground, and the input edge.
-
-## 10. Field Correction and Status Checks
-
-Due to the nonlinearity of the F-theta lens, mirror corner, lightweight predisposition, scanhead installation failure, the command coordinates and the actual processing location may not match. First match the full scanning with the right KFactor and then reduce the position-by-location failure with the 2D/3D correction file.
-
-After RTC6 start, check the correction file and table selection, Laser Mode, Scanner Ready, Error Code, Analog and Digital I/O status. Sirius3 1.13.0 read the RTC6 status and Analog I/O as a generated controller API and reliably deals with Ethernet connection errors and end-of-state timers.
+Set the overall scale with KFactor, then compensate for lens and scan-head distortion with validated 2D or 3D correction files. At initialization verify the active table, laser mode, scanner readiness, error codes and analog/digital I/O. Await the [marker operation](MarkerUserManual.md) to determine the job outcome.
 
 ## 11. RTC6 Ethernet watchdog and waveform telemetry
 

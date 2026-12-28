@@ -1,6 +1,6 @@
 # SpiralLab.Sirius3.UI.Config Settings Guide
 
-> API reference: Sirius3 Core/UI 1.17.2 (public features)
+> Sirius3 Core/UI 1.18.0 API reference
 
 [English](Sirius3UIConfigUserManual.md) | [한국어](Sirius3UIConfigUserManual.koKR.md) | [All guides](README.md)
 
@@ -8,7 +8,9 @@
 
 `SpiralLab.Sirius3.UI.Config` is the static configuration surface for Document, Editor, TreeView, PropertyGrid, import, text, Marker, and WinForms/WPF extension behavior. Set these values before creating UI controls and Documents so newly created objects use the intended policy.
 
-Core settings and names are the same, so using the pseudonyms can reduce confusion.
+Use aliases to distinguish the Core and UI configuration classes.
+
+This example requires a valid license. If `Core.Initialize()` returns `false`, Core has started in evaluation mode. Call `Core.Cleanup()` once before exiting.With a valid license, use the `finally` block in the full example below to clean up after use.
 
 ```csharp
 using CoreConfig = SpiralLab.Sirius3.Config;
@@ -20,10 +22,13 @@ UIConfig.ImportMergeDistance = 0.001;
 UIConfig.KeyboardMarkerStart = SpiralLab.Sirius3.View.GLKeys.F5;
 
 if (!SpiralLab.Sirius3.Core.Initialize())
-    throw new InvalidOperationException("Sirius3 initialization failed.");
+{
+    SpiralLab.Sirius3.Core.Cleanup();
+    throw new InvalidOperationException("A valid license is required for this example.");
+}
 ```
 
-Config values apply to the whole process.You must not expect different values for each editor in a program that uses multiple editors.The already generated or cache fonts, pen, shapes and UIs may not be automatically re-generated even if you change the settings.
+All editors in the process share these settings. Changes may leave existing or cached fonts, pens, shapes and controls unchanged.
 
 ## 2. Document and Undo/Redo
 
@@ -187,12 +192,14 @@ When automatically estimating the glyph width in Fixed intervals, use the follow
 | `FixedTextCyrillicFallbackSample` | `ШЖФфрудцщ` |
 | `FixedTextArabicFallbackSample` | Arabic text representative. |
 | `FixedTextDevanagariFallbackSample` | DeVanagari representative. |
-| `FixedTextBengaliFallbackSample` | The Goliath representative. |
+| `FixedTextBengaliFallbackSample` | Representative Bengali characters |
 | `FixedTextGreekFallbackSample` | `ΗΜΩβγμρφψξ` |
 | `FixedTextHebrewFallbackSample` | `אבגךםןףץ` |
 | `FixedTextThaiFallbackSample` | The Thai Post. |
 | `FixedTextTamilFallbackSample` | `ழளறஞ` |
 | `FixedTextTeluguFallbackSample` | Telugu Post Representative. |
+| `FixedTextVietnameseFallbackSample` | Vietnamese characters including tone marks |
+| `FixedTextSpanishFallbackSample` | Spanish letters with accents, ñ and inverted punctuation |
 
 Indicate the letters that represent the font and set of characters you use in the product, and set it before you first call the font. Sample is a value for estimating the cell width and assisted Line Metric, not the real output string.
 
@@ -204,6 +211,11 @@ Indicate the letters that represent the font and set of characters you use in th
 | `IsImportColorPreserved` | `false` | If `true` keeps the DXF, DWG, Gerber, SVG original colour. If `false` changes RGB distance to the closest `EntityPenColors` colour and helps the Pen connection. |
 | `IsSvgImportHatchEnabled` | `false` | Adds HatchLine to filled regions in new SVG imports; existing document hatches are unchanged. |
 | `SvgImportHatchInterval` | `0.1` mm | SVG line-hatch interval, minimum 0.001 mm; boundary exclusion is half the interval. |
+| `GCodeImportDialect` | `Auto` | Automatic, CNC, Laser or Marlin rules for a new G-code import. |
+| `IsGCodeSkipOptionalBlocks` | `false` | Set to `true` to skip blocks beginning with `/`. |
+| `GCodeImportHelixTolerance` | `0.001` mm | Maximum chord error for helical arcs. Valid range 0.000001–10 mm. Planar arcs retain their bulges. |
+
+See [document import](DocumentUserManual.md) for file types and units.
 
 Growing the Merge Distance may make the near separate Contour mistaken. check the coordinate unit and the minimum shaped interval of the real file and then adjust it.
 
@@ -212,7 +224,7 @@ Growing the Merge Distance may make the near separate Contour mistaken. check th
 | Setting | Default | Explanation |
 |---|---:|---|
 | `DxfSplineToPolygonalCounts` | `6` | DXF Spline to Polyline |
-| `DxfTextDefaultFont` | `Arial` | Alternative fonts used when importing DXF/DWG Text |
+| `FontDefault` | `Segoe UI` | Fallback for a missing Windows font in DXF text. If this family is also unavailable, the importer uses the generic sans-serif family. |
 | `IsDxfWithUniformGroup` | `true` | Connect the same Primitive to `EntityUniformGroup` to determine whether to increase Rendering efficiency |
 | `ODAConverterPath` | Automatic search results. | It is the ODA File Converter path to convert DWG or DXF version. It is only read and found in the Registry and standard installation folder. If not found, it may be `null`. |
 
@@ -316,7 +328,7 @@ Timeout is not the same as the device protection function that forced Motor to s
 
 Verify from a small value that does not exceed the validity area of the correction field and optical system. Jog can move the real scanner.
 
-In 1.17.2, the vertical 3D jog slider sets an absolute command Z in
+In 1.18.0, the vertical 3D jog slider sets an absolute command Z in
 mm. It uses the matched README range, independently of the XY jog distance
 setting above. See [3D calibration and manual Z limits](Correction3dUserManual.md#6-integrated-calibration-workflow).
 
@@ -324,7 +336,7 @@ setting above. See [3D calibration and manual Z limits](Correction3dUserManual.m
 
 | Setting | Default | Explanation |
 |---|---|---|
-| `RemoteSeparator` | `|` | Difference between order and receipt. |
+| `RemoteSeparator` | `\|` | Separator between a text command and its arguments. |
 | `RemoteTerminator` | `;` | The end of the order. |
 | `RemoteOk` | `OK` | Successful response. |
 | `RemoteNG` | `NG` | failure response. |
@@ -333,7 +345,7 @@ setting above. See [3D calibration and manual Z limits](Correction3dUserManual.m
 | `RemoteBusy` | `Busy` | Response in operation. |
 | `RemoteError` | `Error` | The error response. |
 
-If you change the divider and response string, change the transmission side and the receiver side together. The recipient buffer can follow several commands or one command can be divided, so you assemble the full Frame according to the Terminator standard and then Parsing.
+These settings apply to [delimited text commands](RemoteProtocolManual.md). Keep the separator, terminator and response strings consistent on both endpoints. Buffer incomplete frames and split combined frames at the terminator. [Direct MQTT](Remote/README.md) uses one UTF-8 JSON object per message and its own result, state and event topics. Do not append the text terminator to JSON.
 
 ## 22. WinForms Custom UI Event
 
@@ -374,6 +386,8 @@ In the public `editor_laser_ui` demo, you can see how to customize the Laser UI 
 | `OnCreateLaserUIWPF` | WPF `Control` | Custom panel for the assigned laser |
 | `OnCreateScannerUIWPF` | WPF `Control` | Custom panel for the assigned scanner |
 | `OnCreateMarkerUIWPF` | WPF `Control` | Custom panel for the assigned marker |
+| `OnCreateGridsWPF` | `IEntity` | Creates a grid entity from `CreateGridsWindow` and the supplied grid parameters. |
+| `OnScannerFieldCorrection2DApplyWPF` | `bool` | Receives `Correction2DRtcWindow`. Return `true` only after applying the correction. Returning `false` continues the default application process. |
 
 Register the framework-specific handler before assigning devices. A custom laser factory takes precedence; otherwise Sirius3 chooses a built-in virtual/vendor WPF panel or the general panel. Detach host handlers when their owner closes. See [WPF](WPF.md).
 
@@ -399,19 +413,20 @@ try
     UIConfig.OnCreateEntityPen += CreateEntityPen;
     UIConfig.OnCreateLaserUI += CreateLaserControl;
 
-    // The Core Initiation.
-    coreInitialized = SpiralLab.Sirius3.Core.Initialize();
-    if (!coreInitialized)
-        throw new InvalidOperationException("Sirius3 initialization failed.");
+    // Initialize Core.
+    bool licensed = SpiralLab.Sirius3.Core.Initialize();
+    coreInitialized = true;
+    if (!licensed)
+        throw new InvalidOperationException("A valid license is required for this example.");
 
-    // Create the device and document and register to EditorControl
+    // Register the devices. Finish asynchronous device and UI cleanup before exit.
 }
 finally
 {
     UIConfig.OnCreateEntityPen -= CreateEntityPen;
     UIConfig.OnCreateLaserUI -= CreateLaserControl;
 
-    // Install the device, document, and control first.
+    // The application owns Core cleanup after all windows have closed.
     if (coreInitialized)
         SpiralLab.Sirius3.Core.Cleanup();
 }
@@ -437,7 +452,7 @@ the requested physical mm size. See [document import](DocumentUserManual.md).
 
 Font files and installed-TTF conversion are described in [Font Editor](FontEditorUserManual.md).
 
-## Public configuration types in 1.17.2
+## Public configuration types
 
 Use the current enum types when compiling host code:
 

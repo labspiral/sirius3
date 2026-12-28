@@ -1,7 +1,6 @@
 # Integrated 3D Calibration User Manual
 
-> API 기준: Sirius3 Core/UI 1.17.2 (공개 기능)
-> 6장에서는 1.17.2 보정 화면을 설명합니다.
+> Sirius3 Core/UI 1.18.0 API 기준
 
 [English](Correction3dUserManual.md) | [한국어](Correction3dUserManual.koKR.md) | [전체 안내서](README.koKR.md)
 
@@ -12,8 +11,9 @@
 원본 `.ctb` 또는 `.ct5`, 대응 README, 정확한 KFactor(bits/mm)를 준비합니다.
 원본 파일을 보관하고 각 보정 결과는 별도 이름으로 저장합니다.
 
-처음에는 [공개 데모를 가상 장치로 설정](../demos/editor_fieldcorrection_3d/README.koKR.md)해
-화면을 익힙니다. 실제 장비에서는 승인된 절차에 따라 이동과 초점을 조작합니다.
+[3D 데모](../demos/editor_fieldcorrection_3d/Form1.cs)는 실행 파일 옆의 공용 [config.ini](../demos/config.ini)를 읽습니다. 가상 장치로 화면을 익히려면 실행 전에 `[RTC0]`, `[LASER0]`, 활성화된 `[POWERMETER0]`의 `TYPE = Virtual`을 확인합니다. 레이저만 가상으로 설정하면 구성된 실제 RTC가 초기화될 수 있습니다.
+
+보정 창을 열려면 `IRtc3D` 스캐너가 준비되고 `Is3D`가 활성화되어야 합니다. 주 헤드 보정 테이블이 선택되어 있고 마커와 RTC가 모두 대기 상태인지도 확인합니다. 실제 이동·초점·정밀도는 장비의 승인된 측정 절차로 검증합니다.
 
 ## 2. 측정 순서
 

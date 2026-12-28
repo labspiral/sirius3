@@ -35,6 +35,10 @@ namespace Demos
     /// </summary>
     public partial class Form1 : Form
     {
+        private bool initializationFailed;
+
+        private volatile bool cleanupStarted;
+
 
         /// <summary>
         /// Form constructor
@@ -45,13 +49,12 @@ namespace Demos
             InitializeComponent();
             this.Load += Form1_Load;
             bool closeAfterCleanup = false;
-            bool cleanupStarted = false;
             this.FormClosing += async (s, e) =>
             {
                 if (closeAfterCleanup) return;
                 e.Cancel = true;
                 if (cleanupStarted) return;
-                var dlgResult = MessageBox.Show(this, $"Do you really want to terminate program ?", "WARNING", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
+                var dlgResult = initializationFailed ? DialogResult.Yes : MessageBox.Show(this, $"Do you really want to terminate program ?", "WARNING", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
                 if (dlgResult != DialogResult.Yes)
                 {
                     e.Cancel = true;
@@ -71,10 +74,6 @@ namespace Demos
                     var doc = siriusEditorControl1.Document;
                     siriusEditorControl1.Document = null;
                     doc?.Dispose();
-
-                    // Clean up SIRIUS3 library
-                    // SIRIUS3 라이브러리 정리
-                    SpiralLab.Sirius3.Core.Cleanup();
                 }
                 catch (Exception exception)
                 {
@@ -108,13 +107,27 @@ namespace Demos
         {
             // Create devices
             // 장치 생성
-            EditorHelper.CreateDevices(out IRtc rtc, out ILaser laser, out IDInput dInExt1, out IDInput dInLaserPort, out IDOutput dOutExt1, out IDOutput dOutExt2, out IDOutput dOutLaserPort, out IPowerMeter powerMeter, out IMarker marker);
+            if (!EditorHelper.CreateDevices(out IRtc rtc, out ILaser laser, out IDInput dInExt1, out IDInput dInLaserPort, out IDOutput dOutExt1, out IDOutput dOutExt2, out IDOutput dOutLaserPort, out IPowerMeter powerMeter, out IMarker marker))
+            {
+                initializationFailed = true;
+                System.Windows.Forms.MessageBox.Show(this, "Device or marker initialization failed. Check the configuration and log.",
+                    "Sirius3", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                Close();
+                return;
+            }
 
             siriusEditorControl1.RegisterDevices(rtc, laser, powerMeter, dInExt1, dInLaserPort, dOutExt1, dOutExt2, dOutLaserPort, marker);
 
             MarkerOption();
 
-            marker.Ready(siriusEditorControl1.Document, siriusEditorControl1.View, rtc, laser, powerMeter);
+            if (!marker.Ready(siriusEditorControl1.Document, siriusEditorControl1.View, rtc, laser, powerMeter))
+            {
+                initializationFailed = true;
+                System.Windows.Forms.MessageBox.Show(this, "Device or marker initialization failed. Check the configuration and log.",
+                    "Sirius3", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                Close();
+                return;
+            }
         }
         void MarkerOption()
         {
@@ -126,10 +139,28 @@ namespace Demos
             }
         }
 
-        void CreateRectangleAndMeasurement(string title)
+        private bool CreateRectangleAndMeasurement(string title, out EntityLayerPen layerPen, out EntityPen entityPen)
         {
+            layerPen = null;
+            entityPen = null;
             var document = siriusEditorControl1.Document;
-            document.ActNew();
+            var marker = siriusEditorControl1.Marker;
+            if (cleanupStarted || marker == null || marker.IsBusy || document == null || document.IsSimulationWorking)
+                return false;
+
+            // The four-channel example requires a measurement scanner. RTC4 supports only two channels.
+            if (marker.Scanner != siriusEditorControl1.Scanner || marker.Scanner is not IRtcMeasurement || marker.Scanner is Rtc4)
+            {
+                MessageBox.Show(this, "This scanner does not support four-channel measurement.",
+                    "Measurement", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return false;
+            }
+
+            var layerColors = SpiralLab.Sirius3.UI.Config.LayerPenColors;
+            var entityColors = SpiralLab.Sirius3.UI.Config.EntityPenColors;
+            if (layerColors == null || layerColors.Length < 2 || entityColors == null || entityColors.Length < 2
+                || !document.ActNew() || document.ActivePage?.ActiveLayer == null)
+                return false;
 
             // create measurement begin
             var begin = EntityFactory.CreateMeasurementBegin(
@@ -142,62 +173,67 @@ namespace Demos
                 },
                 title
                 );
-            document.ActAdd(begin);
-            var layerPenColor = SpiralLab.Sirius3.UI.Config.LayerPenColors[1]; // Color.Yellow
+            if (!document.ActAdd(begin))
+                return false;
+            var layerPenColor = layerColors[1]; // Color.Yellow
             document.ActivePage.ActiveLayer.PenColor = layerPenColor;
 
-            var entityPenColor = SpiralLab.Sirius3.UI.Config.EntityPenColors[1]; // Color.Yellow
+            var entityPenColor = entityColors[1]; // Color.Yellow
             // create rectangle
             var rectangle = EntityFactory.CreateRectangle(DVec2.Zero, 50, 50);
             rectangle.PenColor = entityPenColor;
-            document.ActAdd(rectangle);
+            if (!document.ActAdd(rectangle))
+                return false;
 
             // create circle
             var circle = EntityFactory.CreateArc(DVec2.Zero, 25, 0, 360);
             circle.PenColor = entityPenColor;
-            document.ActAdd(circle);
+            if (!document.ActAdd(circle))
+                return false;
 
             siriusEditorControl1.View?.DoRender();
 
             // create measurement end
             var end = EntityFactory.CreateMeasurementEnd();
-            document.ActAdd(end);
+            if (!document.ActAdd(end))
+                return false;
 
-            // config entity pen parameters
-            document.FindByEntityPenColor(entityPenColor, out var entityPen);
+            if (!document.FindByEntityPenColor(entityPenColor, out entityPen) || entityPen == null
+                || !document.FindByLayerPenColor(layerPenColor, out layerPen) || layerPen == null)
+                return false;
             entityPen.JumpSpeed = 3_000;
             entityPen.MarkSpeed = 3_000;
+            return true;
         }
 
-        private void BtnMark_Click(object sender, EventArgs e)
+        private async void BtnMark_Click(object sender, EventArgs e)
         {
             var document = siriusEditorControl1.Document;
             var marker = siriusEditorControl1.Marker;
 
-            CreateRectangleAndMeasurement("No skywriting");
+            if (!CreateRectangleAndMeasurement("No skywriting", out var layerPen, out var entityPen))
+                return;
 
-            var layerPenColor = SpiralLab.Sirius3.UI.Config.LayerPenColors[1]; // Color.Yellow
-            document.FindByLayerPenColor(layerPenColor, out var layerPen);
             layerPen.IsSkyWritingEnabled = false; //disable sky-writing
 
-            var entityPenColor = SpiralLab.Sirius3.UI.Config.EntityPenColors[1]; // Color.Yellow
-            document.FindByEntityPenColor(entityPenColor, out var entityPen);
             entityPen.IsWobbelEnabled = false; //disable wobbel
 
-            marker.Ready(document);
-            marker.Start(document.Page); // current page
+            var page = document.Page;
+            if (marker.Ready(document) && !cleanupStarted && !Disposing && !IsDisposed &&
+                marker == siriusEditorControl1.Marker && page == document.Page)
+                await marker.Start(page); // current page
         }
 
-        private void BtnMarkSw1_Click(object sender, EventArgs e)
+        private async void BtnMarkSw1_Click(object sender, EventArgs e)
         {
             var document = siriusEditorControl1.Document;
             var marker = siriusEditorControl1.Marker;
-            Debug.Assert(marker.Scanner is not Rtc4);
+            if (marker?.Scanner is not IRtcSkyWriting)
+                return;
 
-            CreateRectangleAndMeasurement("skywriting 1");
+            if (!CreateRectangleAndMeasurement("skywriting 1", out var layerPen, out var entityPen))
+                return;
 
-            var layerPenColor = SpiralLab.Sirius3.UI.Config.LayerPenColors[1]; // Color.Yellow
-            document.FindByLayerPenColor(layerPenColor, out var layerPen);
             layerPen.IsSkyWritingEnabled = true;
             layerPen.SkyWritingMode = SkyWritingModes.Mode1;
             layerPen.TimeLag = 250;
@@ -206,24 +242,24 @@ namespace Demos
             layerPen.Post = 1000;
             //layerPen.AngularLimit = 89;
 
-            var entityPenColor = SpiralLab.Sirius3.UI.Config.EntityPenColors[1]; // Color.Yellow
-            document.FindByEntityPenColor(entityPenColor, out var entityPen);
             entityPen.IsWobbelEnabled = false;
 
-            marker.Ready(document);
-            marker.Start(document.Page); // current page
+            var page = document.Page;
+            if (marker.Ready(document) && !cleanupStarted && !Disposing && !IsDisposed &&
+                marker == siriusEditorControl1.Marker && page == document.Page)
+                await marker.Start(page); // current page
         }
 
-        private void BtnMarkSw2_Click(object sender, EventArgs e)
+        private async void BtnMarkSw2_Click(object sender, EventArgs e)
         {
             var document = siriusEditorControl1.Document;
             var marker = siriusEditorControl1.Marker;
-            Debug.Assert(marker.Scanner is not Rtc4);
+            if (marker?.Scanner is not IRtcSkyWriting)
+                return;
 
-            CreateRectangleAndMeasurement("skywriting 2");
+            if (!CreateRectangleAndMeasurement("skywriting 2", out var layerPen, out var entityPen))
+                return;
 
-            var layerPenColor = SpiralLab.Sirius3.UI.Config.LayerPenColors[1]; // Color.Yellow
-            document.FindByLayerPenColor(layerPenColor, out var layerPen);
             layerPen.IsSkyWritingEnabled = true;
             layerPen.SkyWritingMode = SkyWritingModes.Mode2;
             layerPen.TimeLag = 250;
@@ -232,24 +268,24 @@ namespace Demos
             layerPen.Post = 1000;
             //layerPen.AngularLimit = 89;
 
-            var entityPenColor = SpiralLab.Sirius3.UI.Config.EntityPenColors[1]; // Color.Yellow
-            document.FindByEntityPenColor(entityPenColor, out var entityPen);
             entityPen.IsWobbelEnabled = false;
 
-            marker.Ready(document);            
-            marker.Start(document.Page); // current page
+            var page = document.Page;
+            if (marker.Ready(document) && !cleanupStarted && !Disposing && !IsDisposed &&
+                marker == siriusEditorControl1.Marker && page == document.Page)
+                await marker.Start(page); // current page
         }
 
-        private void BtnMarkSw3_Click(object sender, EventArgs e)
+        private async void BtnMarkSw3_Click(object sender, EventArgs e)
         {
             var document = siriusEditorControl1.Document;
             var marker = siriusEditorControl1.Marker;
-            Debug.Assert(marker.Scanner is not Rtc4);
+            if (marker?.Scanner is not IRtcSkyWriting)
+                return;
 
-            CreateRectangleAndMeasurement("skywriting 3");
+            if (!CreateRectangleAndMeasurement("skywriting 3", out var layerPen, out var entityPen))
+                return;
 
-            var layerPenColor = SpiralLab.Sirius3.UI.Config.LayerPenColors[1]; // Color.Yellow
-            document.FindByLayerPenColor(layerPenColor, out var layerPen);
             layerPen.IsSkyWritingEnabled = true;
             layerPen.SkyWritingMode = SkyWritingModes.Mode3;
             layerPen.TimeLag = 250;
@@ -258,25 +294,24 @@ namespace Demos
             layerPen.Post = 2000 * 0.1;
             layerPen.AngularLimit = 89;
 
-            var entityPenColor = SpiralLab.Sirius3.UI.Config.EntityPenColors[1]; // Color.Yellow
-            document.FindByEntityPenColor(entityPenColor, out var entityPen);
             entityPen.IsWobbelEnabled = false;
 
-            marker.Ready(document);
-            marker.Start(document.Page); // current page
+            var page = document.Page;
+            if (marker.Ready(document) && !cleanupStarted && !Disposing && !IsDisposed &&
+                marker == siriusEditorControl1.Marker && page == document.Page)
+                await marker.Start(page); // current page
         }
 
-        private void BtnMarkSw4_Click(object sender, EventArgs e)
+        private async void BtnMarkSw4_Click(object sender, EventArgs e)
         {
             var document = siriusEditorControl1.Document;
             var marker = siriusEditorControl1.Marker;
-            Debug.Assert(marker.Scanner is not Rtc4);
-            Debug.Assert(marker.Scanner is Rtc6);
+            if (marker?.Scanner is not IRtcSkyWriting || (marker.Scanner is not Rtc6 && marker.Scanner is not RtcVirtual))
+                return;
 
-            CreateRectangleAndMeasurement("skywriting 4");
+            if (!CreateRectangleAndMeasurement("skywriting 4", out var layerPen, out var entityPen))
+                return;
 
-            var layerPenColor = SpiralLab.Sirius3.UI.Config.LayerPenColors[1]; // Color.Yellow
-            document.FindByLayerPenColor(layerPenColor, out var layerPen);
             layerPen.IsSkyWritingEnabled = true;
             layerPen.SkyWritingMode = SkyWritingModes.Mode4;
             layerPen.TimeLag = 250;
@@ -285,82 +320,83 @@ namespace Demos
             layerPen.Post = 2000 * 0.1;
             layerPen.AngularLimit = 89;
 
-            var entityPenColor = SpiralLab.Sirius3.UI.Config.EntityPenColors[1]; // Color.Yellow
-            document.FindByEntityPenColor(entityPenColor, out var entityPen);
             entityPen.IsWobbelEnabled = false;
 
-            marker.Ready(document);
-            marker.Start(document.Page); // current page
+            var page = document.Page;
+            if (marker.Ready(document) && !cleanupStarted && !Disposing && !IsDisposed &&
+                marker == siriusEditorControl1.Marker && page == document.Page)
+                await marker.Start(page); // current page
         }
 
-        private void BtnWobbelEllipse_Click(object sender, EventArgs e)
+        private async void BtnWobbelEllipse_Click(object sender, EventArgs e)
         {
             var document = siriusEditorControl1.Document;
             var marker = siriusEditorControl1.Marker;
+            if (marker?.Scanner is not IRtcWobbel)
+                return;
 
-            CreateRectangleAndMeasurement("wobbel (ellipse)");
+            if (!CreateRectangleAndMeasurement("wobbel (ellipse)", out var layerPen, out var entityPen))
+                return;
 
-            var layerPenColor = SpiralLab.Sirius3.UI.Config.LayerPenColors[1]; // Color.Yellow
-            document.FindByLayerPenColor(layerPenColor, out var layerPen);
             layerPen.IsSkyWritingEnabled = false;
 
-            var entityPenColor = SpiralLab.Sirius3.UI.Config.EntityPenColors[1]; // Color.Yellow
-            document.FindByEntityPenColor(entityPenColor, out var entityPen);
             entityPen.WobbelShape = WobbelShapes.Ellipse;
             entityPen.IsWobbelEnabled = true;
             entityPen.WobbelFrequency = 200;
             entityPen.WobbelPerpendicular = 0.5;
             entityPen.WobbelParallel = 0.25;
 
-            marker.Ready(document);
-            marker.Start(document.Page); // current page
+            var page = document.Page;
+            if (marker.Ready(document) && !cleanupStarted && !Disposing && !IsDisposed &&
+                marker == siriusEditorControl1.Marker && page == document.Page)
+                await marker.Start(page); // current page
         }
-        private void BtnWobbelParallel8_Click(object sender, EventArgs e)
+        private async void BtnWobbelParallel8_Click(object sender, EventArgs e)
         {
             var document = siriusEditorControl1.Document;
             var marker = siriusEditorControl1.Marker;
-            Debug.Assert(marker.Scanner is not Rtc4);
+            if (marker?.Scanner is not IRtcWobbel)
+                return;
 
-            CreateRectangleAndMeasurement("wobbel (parallel8)");
+            if (!CreateRectangleAndMeasurement("wobbel (parallel8)", out var layerPen, out var entityPen))
+                return;
 
-            var layerPenColor = SpiralLab.Sirius3.UI.Config.LayerPenColors[1]; // Color.Yellow
-            document.FindByLayerPenColor(layerPenColor, out var layerPen);
             layerPen.IsSkyWritingEnabled = false;
 
-            var entityPenColor = SpiralLab.Sirius3.UI.Config.EntityPenColors[1]; // Color.Yellow
-            document.FindByEntityPenColor(entityPenColor, out var entityPen);
             entityPen.WobbelShape = WobbelShapes.Parallel8;
             entityPen.IsWobbelEnabled = true;
             entityPen.WobbelFrequency = 200;
             entityPen.WobbelPerpendicular = 0.5;
             entityPen.WobbelParallel = 0.25;
 
-            marker.Ready(document);
-            marker.Start(document.Page); // current page
+            var page = document.Page;
+            if (marker.Ready(document) && !cleanupStarted && !Disposing && !IsDisposed &&
+                marker == siriusEditorControl1.Marker && page == document.Page)
+                await marker.Start(page); // current page
         }
 
-        private void BtnWobbelPerpendicular8_Click(object sender, EventArgs e)
+        private async void BtnWobbelPerpendicular8_Click(object sender, EventArgs e)
         {
             var document = siriusEditorControl1.Document;
             var marker = siriusEditorControl1.Marker;
-            Debug.Assert(marker.Scanner is not Rtc4);
+            if (marker?.Scanner is not IRtcWobbel)
+                return;
 
-            CreateRectangleAndMeasurement("wobbel (perpendicular8)");
+            if (!CreateRectangleAndMeasurement("wobbel (perpendicular8)", out var layerPen, out var entityPen))
+                return;
 
-            var layerPenColor = SpiralLab.Sirius3.UI.Config.LayerPenColors[1]; // Color.Yellow
-            document.FindByLayerPenColor(layerPenColor, out var layerPen);
             layerPen.IsSkyWritingEnabled = false;
 
-            var entityPenColor = SpiralLab.Sirius3.UI.Config.EntityPenColors[1]; // Color.Yellow
-            document.FindByEntityPenColor(entityPenColor, out var entityPen);
             entityPen.WobbelShape = WobbelShapes.Perpendicular8;
             entityPen.IsWobbelEnabled = true;
             entityPen.WobbelFrequency = 200;
             entityPen.WobbelPerpendicular = 0.5;
             entityPen.WobbelParallel = 0.25;
 
-            marker.Ready(document);
-            marker.Start(document.Page); // current page
+            var page = document.Page;
+            if (marker.Ready(document) && !cleanupStarted && !Disposing && !IsDisposed &&
+                marker == siriusEditorControl1.Marker && page == document.Page)
+                await marker.Start(page); // current page
         }
     }
 }

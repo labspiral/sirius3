@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Globalization;
 
 using SpiralLab.Sirius3.Document;
@@ -28,6 +27,8 @@ namespace Demos
         static IMarker marker;
 
         static bool terminated = false;
+        static bool documentLoaded;
+        static Task<bool> marking = Task.FromResult(true);
 
 
         [STAThread]
@@ -50,16 +51,39 @@ namespace Demos
             Thread.CurrentThread.CurrentCulture = cultureInfo;
             Thread.CurrentThread.CurrentUICulture = cultureInfo;
 
-            SpiralLab.Sirius3.Core.Initialize();
+            var context = SynchronizationContext.Current;
+            bool initialized = false;
+            try
+            {
+                SpiralLab.Sirius3.Core.Initialize();
+                initialized = true;
 
-            CreateDocument();
-        
-            CreateDevices();
+                CreateDocument();
+                CreateDevices();
+                CreateEntities();
+                ApplyPenValues();
+                documentLoaded = true;
 
-            CreateEntities();
+                RunConsole();
+            }
+            catch (Exception error)
+            {
+                Console.Error.WriteLine($"Document demo failed. {error.Message}");
+                Environment.ExitCode = 1;
+            }
+            finally
+            {
+                if (initialized)
+                {
+                    try { DestroyDevices(); }
+                    finally { SpiralLab.Sirius3.Core.Cleanup(); }
+                }
+                SynchronizationContext.SetSynchronizationContext(context);
+            }
+        }
 
-            ApplyPenValues();
-
+        static void RunConsole()
+        {
             while (!terminated)
             {
                 Console.WriteLine("");
@@ -73,7 +97,19 @@ namespace Demos
                 Console.WriteLine("Q. Quit");
                 Console.Write("Select Item : ");
 
-                switch (Console.ReadKey().Key)
+                var key = Console.ReadKey().Key;
+                if (key != ConsoleKey.D2 && key != ConsoleKey.Q &&
+                    (!marking.IsCompleted || marker.IsBusy || document.IsSimulationWorking))
+                {
+                    Console.WriteLine("The document is busy. Stop the current job first.");
+                    continue;
+                }
+
+                // WinForms may leave a context behind after the viewer or editor closes.
+                if (key == ConsoleKey.D1 || key == ConsoleKey.D2 || key == ConsoleKey.Q)
+                    SynchronizationContext.SetSynchronizationContext(null);
+
+                switch (key)
                 {
                     case ConsoleKey.D1:
                         Console.WriteLine("");
@@ -86,49 +122,59 @@ namespace Demos
                     case ConsoleKey.D3:
                         {
                             Console.WriteLine("");
-                            var ofd = new OpenFileDialog();
+                            using var ofd = new OpenFileDialog();
                             ofd.Title = "Open Sirius3 File";
                             ofd.Filter = "sirius3 file (*.sirius3)|*.sirius3";
                             ofd.DefaultExt = "sirius3";
                             DialogResult result = ofd.ShowDialog();
                             if (result != DialogResult.OK)
                                 break;
-                            document.ActOpen(ofd.FileName);
-                            document.ActRegen();
-                            marker?.Ready(document);
+                            try
+                            {
+                                documentLoaded = document.ActOpen(ofd.FileName) && document.ActRegen() && marker.Ready(document);
+                                if (!documentLoaded)
+                                    Console.Error.WriteLine($"Could not open or prepare {ofd.FileName}.");
+                            }
+                            catch (Exception error)
+                            {
+                                documentLoaded = false;
+                                Console.Error.WriteLine(error.Message);
+                            }
                         }
                         break;
                     case ConsoleKey.D4:
                         {
                             Console.WriteLine("");
-                            var sfd = new SaveFileDialog();
+                            using var sfd = new SaveFileDialog();
                             sfd.Title = "Save Sirius3 File";
                             sfd.Filter = "sirius3 file (*.sirius3)|*.sirius3";
                             sfd.DefaultExt = "sirius3";
                             DialogResult result = sfd.ShowDialog();
                             if (result != DialogResult.OK)
                                 break;
-                            document.ActSave(sfd.FileName);
+                            if (!document.ActSave(sfd.FileName))
+                                Console.Error.WriteLine($"Could not save {sfd.FileName}.");
                         }
                         break;
 
                     case ConsoleKey.V:
                         {
                             Console.WriteLine("");
-                            var dynamicForm = new Form();
+                            using var font = new Font("Segoe UI", 8.25F);
+                            using var dynamicForm = new Form();
                             dynamicForm.SuspendLayout();
                             dynamicForm.AutoScaleDimensions = new SizeF(6F, 13F);
                             dynamicForm.AutoScaleMode = AutoScaleMode.Font;
-                            dynamicForm.Font = new Font("Segoe UI", 8.25F);
+                            dynamicForm.Font = font;
                             dynamicForm.Text = "ViewerControl - (c)SpiralLab";
                             dynamicForm.Size = new Size(800, 600);
                             dynamicForm.StartPosition = FormStartPosition.WindowsDefaultLocation;
 
                             var viewerControl = new SpiralLab.Sirius3.UI.WinForms.ViewerControl();
                             viewerControl.AliasName = "MyView";
+                            dynamicForm.Controls.Add(viewerControl);
                             viewerControl.Dock = DockStyle.Fill;
                             viewerControl.Document = document;
-                            dynamicForm.Controls.Add(viewerControl);
                             dynamicForm.ResumeLayout(false);
 
                             Application.Run(dynamicForm);
@@ -138,19 +184,20 @@ namespace Demos
                     case ConsoleKey.E:
                         {
                             Console.WriteLine("");
-                            var dynamicForm = new Form();
+                            using var font = new Font("Segoe UI", 8.25F);
+                            using var dynamicForm = new Form();
                             dynamicForm.SuspendLayout();
                             dynamicForm.AutoScaleDimensions = new SizeF(6F, 13F);
                             dynamicForm.AutoScaleMode = AutoScaleMode.Font;
-                            dynamicForm.Font = new Font("Segoe UI", 8.25F);
+                            dynamicForm.Font = font;
                             dynamicForm.Text = "EditorControl - (c)SpiralLab";
                             dynamicForm.Size = new Size(800, 600);
                             dynamicForm.StartPosition = FormStartPosition.WindowsDefaultLocation;
 
                             var editorControl = new SpiralLab.Sirius3.UI.WinForms.EditorControl();
+                            dynamicForm.Controls.Add(editorControl);
                             editorControl.Dock = DockStyle.Fill;
                             editorControl.Document = document;
-                            dynamicForm.Controls.Add(editorControl);
                             dynamicForm.ResumeLayout(false);
 
                             Application.Run(dynamicForm);
@@ -158,18 +205,11 @@ namespace Demos
                         break;
 
                     case ConsoleKey.Q:
-                        terminated = true;
+                        terminated = CreateMarkerStop();
                         break;
                 }
                 Console.WriteLine("");
             }
-            CreateMarkerStop();
-
-            DestroyDevices();
-
-            document?.Dispose();
-
-            SpiralLab.Sirius3.Core.Cleanup();
         }
 
         /// <summary>
@@ -177,17 +217,16 @@ namespace Demos
         /// </summary>
         static void CreateDocument()
         {
-            if (null != document)
-            {
-                document.OnAfterOpen -= Document_OnAfterOpen;
-                document.OnAfterSave -= Document_OnAfterSave;
-            }
-
-            document?.Dispose();
             document = DocumentFactory.CreateDefault();
 
+            document.OnBeforeOpen += Document_OnBeforeOpen;
             document.OnAfterOpen += Document_OnAfterOpen;
             document.OnAfterSave += Document_OnAfterSave;
+        }
+
+        private static void Document_OnBeforeOpen(IDocument document)
+        {
+            documentLoaded = false;
         }
 
         private static void Document_OnAfterSave(IDocument document, string fileName)
@@ -197,6 +236,7 @@ namespace Demos
 
         private static void Document_OnAfterOpen(IDocument document, string fileName)
         {
+            documentLoaded = true;
             Console.Title = $"Opened: {fileName}";
         }
 
@@ -205,15 +245,15 @@ namespace Demos
         /// </summary>
         static void CreateDevices()
         {
-            //DestroyDevices();
-            EditorHelper.CreateDevices(out rtc, out laser, out dInExt1, out dInLaserPort, out dOutExt1, out dOutExt2, out dOutLaserPort, out powerMeter, out marker);
+            if (!EditorHelper.CreateDevices(out rtc, out laser, out dInExt1, out dInLaserPort,
+                out dOutExt1, out dOutExt2, out dOutLaserPort, out powerMeter, out marker))
+                throw new InvalidOperationException("Could not initialize the devices.");
 
-            marker.OnStarted -= Marker_OnStarted;
             marker.OnStarted += Marker_OnStarted;
-            marker.OnEnded -= Marker_OnEnded;
             marker.OnEnded += Marker_OnEnded;
 
-            marker.Ready(document, null, rtc, laser, powerMeter);
+            if (!marker.Ready(document, null, rtc, laser, powerMeter))
+                throw new InvalidOperationException("Could not prepare the marker.");
         }
 
         /// <summary>
@@ -221,22 +261,25 @@ namespace Demos
         /// </summary>
         static void CreateEntities()
         {
-            var color = SpiralLab.Sirius3.UI.Config.EntityPenColors[0];// Color.White; 
+            var colors = SpiralLab.Sirius3.UI.Config.EntityPenColors;
+            if (colors == null || colors.Length == 0)
+                throw new InvalidOperationException("No entity pen colors are configured.");
+            var color = colors[0];
 
             {
                 var entity = EntityFactory.CreateDataMatrix("0123456789", EntityBarcode2DBase.Barcode2DCells.Dots, 10, 10);
-                entity.PenColor = color;  
+                entity.PenColor = color;
                 entity.CellDot.DotFactor = 2;
                 entity.IsReversed = true;
                 entity.Translate(0, 10);
-                document.ActAdd(entity);
+                if (!document.ActAdd(entity))
+                    throw new InvalidOperationException("Could not add the sample DataMatrix.");
             }
 
             {
                 var entity = new EntitySiriusText("ocra.cxf", EntitySiriusText.LetterSpaces.Variable, 0.2, 0.5, 1, "0123456789", 2);
                 entity.PenColor = color;
                 var hatch = HatchFactory.CreateLine(90, 0.1);
-                entity.PenColor = Color.White;
                 hatch.Joint = HatchJoints.Miter;
                 hatch.Exclude = 0.05;
                 hatch.IsZigZag = true;
@@ -245,19 +288,20 @@ namespace Demos
                 entity.HatchMarkOption = HatchMarkOptions.HatchFirst;
                 entity.AddHatch(hatch);
                 entity.Translate(0, -12.5);
-                document.ActAdd(entity);
+                if (!document.ActAdd(entity))
+                    throw new InvalidOperationException("Could not add the sample text.");
             }
 
-            document.ActRegen();
+            if (!document.ActRegen())
+                throw new InvalidOperationException("Could not regenerate the sample document.");
         }
 
         static void ApplyPenValues()
         {
             {
-                var color = SpiralLab.Sirius3.UI.Config.EntityPenColors[0];// Color.White; 
-
-                bool success = document.FindByEntityPenColor(color, out var pen);
-                Debug.Assert(success);
+                var color = SpiralLab.Sirius3.UI.Config.EntityPenColors[0];
+                if (!document.FindByEntityPenColor(color, out var pen) || pen == null)
+                    throw new InvalidOperationException("The sample entity pen is unavailable.");
 
                 pen.Frequency = 50_000;
                 pen.PulseWidth = 2;
@@ -271,8 +315,8 @@ namespace Demos
 
             {
                 var color = document.ActivePage.ActiveLayer.PenColor;
-                bool success = document.FindByLayerPenColor(color, out var pen);
-                Debug.Assert(success);
+                if (!document.FindByLayerPenColor(color, out var pen) || pen == null)
+                    throw new InvalidOperationException("The active layer pen is unavailable.");
 
                 pen.IsSkyWritingEnabled = false;
 
@@ -288,9 +332,16 @@ namespace Demos
         /// </summary>
         static void CreateMarkerStart()
         {
-            marker?.Reset();
-            marker?.Ready(document);
-            marker?.Start();
+            var page = document.Page;
+            if (!documentLoaded || document.ActivePage == null || !marker.Reset() || !marker.Ready(document) ||
+                !marker.IsReady || marker.Document != document || document.Page != page)
+            {
+                Console.Error.WriteLine("Check the document and marker before starting.");
+                return;
+            }
+
+            // Keep the console available for Stop while the current page is being marked.
+            marking = marker.Start(page);
         }
 
         /// <summary>
@@ -311,7 +362,7 @@ namespace Demos
         private static void Marker_OnEnded(IMarker marker, bool success, TimeSpan? timeSpan)
         {
             if (success)
-                Console.Title = $"Ended : {timeSpan.Value.TotalSeconds:F1} sec";
+                Console.Title = timeSpan.HasValue ? $"Ended : {timeSpan.Value.TotalSeconds:F1} sec" : "Ended";
             else
                 Console.Title = $"Failed";
         }
@@ -319,34 +370,55 @@ namespace Demos
         /// <summary>
         /// Marker stop
         /// </summary>
-        static void CreateMarkerStop()
+        static bool CreateMarkerStop()
         {
-            marker?.Stop();
+            bool stopped = marker.Stop().GetAwaiter().GetResult();
+            if (!stopped)
+                Console.Error.WriteLine("The marker reported a stop failure.");
+            if ((!marking.IsCompleted && (!stopped || !marking.Wait(1000))) || marker.IsBusy)
+            {
+                Console.Error.WriteLine("The marker is still running. Retry Stop before quitting.");
+                return false;
+            }
+            return true;
         }
 
         /// <summary>
-        /// Destory Devices
+        /// Destroy Devices
         /// </summary>
         static void DestroyDevices()
         {
-            marker?.Dispose();
-            marker = null;
-            dInExt1?.Dispose();
-            dInExt1 = null;
-            dInLaserPort?.Dispose();
-            dInLaserPort = null;
-            dOutExt1?.Dispose();
-            dOutExt1 = null;
-            dOutExt2?.Dispose();
-            dOutExt2 = null;
-            dOutLaserPort?.Dispose();
-            dOutLaserPort = null;
-            powerMeter?.Dispose();
-            powerMeter = null;
-            laser?.Dispose();
-            laser = null;
-            rtc?.Dispose();
-            rtc= null;
+            if (!marking.IsCompleted)
+            {
+                SynchronizationContext.SetSynchronizationContext(null);
+                try { CreateMarkerStop(); }
+                catch (Exception error) { Console.Error.WriteLine($"Could not stop the marker. {error.Message}"); }
+                try { marking.GetAwaiter().GetResult(); }
+                catch (Exception error) { Console.Error.WriteLine(error.Message); }
+            }
+
+            if (marker != null)
+            {
+                marker.OnStarted -= Marker_OnStarted;
+                marker.OnEnded -= Marker_OnEnded;
+            }
+            if (document != null)
+            {
+                document.OnBeforeOpen -= Document_OnBeforeOpen;
+                document.OnAfterOpen -= Document_OnAfterOpen;
+                document.OnAfterSave -= Document_OnAfterSave;
+            }
+
+            foreach (var resource in new IDisposable[] { marker, dInExt1, dInLaserPort, dOutExt1, dOutExt2,
+                dOutLaserPort, powerMeter, laser, rtc, document })
+            {
+                try { resource?.Dispose(); }
+                catch (Exception error)
+                {
+                    Console.Error.WriteLine($"Could not release {resource.GetType().Name}. {error.Message}");
+                    Environment.ExitCode = 1;
+                }
+            }
         }
     }
 }

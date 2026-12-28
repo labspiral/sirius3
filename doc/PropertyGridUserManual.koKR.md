@@ -1,6 +1,6 @@
 # PropertyGrid 사용 설명서
 
-> API 기준: Sirius3 Core/UI 1.17.2 (공개 기능)
+> Sirius3 Core/UI 1.18.0 API 기준
 
 [English](PropertyGridUserManual.md) | [한국어](PropertyGridUserManual.koKR.md) | [전체 안내서](README.koKR.md)
 
@@ -44,8 +44,7 @@ Ctrl+F로 검색 칸에 포커스를 두고 속성 이름·분류·설명을 검
 ## 5. 프레임워크와 작업 상태
 
 WinForms·WPF는 각 프레임워크의 컨트롤로 같은 문서·장치 속성 편집 흐름을 제공합니다.
-설명 영역과 드롭다운은 호스트의 글꼴·DPI를 따릅니다. Marker가 Busy이면 편집이
-제한됩니다. 가공 시작 전 선택 장치와 준비 상태를 확인하십시오.
+설명 영역과 드롭다운은 호스트의 글꼴·DPI를 따릅니다. WinForms 개체 속성창은 문서 시뮬레이션 중이거나 마커가 작업 중이면 비활성화됩니다. 편집 전 현재 작업을 중지합니다. 문서 전환 후 대상을 다시 선택하고 펜을 확인합니다. 형상 재생성이나 `marker.Ready(document)`가 실패하면 오류를 해결한 뒤 마커 미리보기와 가공을 진행합니다.
 
 [편집기](EditorUserManual.koKR.md), [TreeView](TreeviewUserManual.koKR.md),
 [WinForms](WinForms.koKR.md), [WPF](WPF.koKR.md), [Font Editor](FontEditorUserManual.koKR.md)를 참고하십시오.

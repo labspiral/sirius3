@@ -1,9 +1,16 @@
 # Sirius3 버전 이력
 
+## v1.18.0 (2026.12.28)
+
+- changed) `RemoteMqtt` 사용시 명령·결과·상태·가공 이벤트를 별도 토픽으로 구분
+- fixed) `IDocument.ActClip`으로 `EntityImageText`를 처리시 위치가 달라질 수 있던 문제 수정
+- fixed) `MatrixStack4` 복사 시 변환 순서 문제 수정
+- fixed) 참조 라이브러리 보안 취약성 개선 : PDFium, libpng 등
+
 ## v1.17.2 (2026.11.23)
 
 - added) 베트남어, 스페인어 리소스 추가
-- added) EntityLaserBeam 개체 추가
+- added) `EntityLaserBeam` 개체 추가
 - updated) 3D 보정 절차에 상세 설명제공
 
 ## v1.17.1 (2026.11.11)

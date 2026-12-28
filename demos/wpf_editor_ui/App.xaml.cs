@@ -29,9 +29,10 @@ namespace Demos
 
             try
             {
-                if (!SpiralLab.Sirius3.Core.Initialize())
-                    throw new InvalidOperationException("Sirius3 initialization failed.");
+                bool licensed = SpiralLab.Sirius3.Core.Initialize();
                 coreInitialized = true;
+                if (!licensed)
+                    throw new InvalidOperationException("This demo requires a valid Sirius3 license.");
 
                 demoWindow = new MainWindow();
                 MainWindow = demoWindow;

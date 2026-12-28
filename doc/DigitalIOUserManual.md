@@ -1,6 +1,6 @@
 # Digital Input, Output and Controller Trigger User Manual
 
-> API reference: Sirius3 Core/UI 1.17.2 (public features)
+> Sirius3 Core/UI 1.18.0 API reference
 
 [English](DigitalIOUserManual.md) | [한국어](DigitalIOUserManual.koKR.md) | [All guides](README.md)
 
@@ -91,6 +91,19 @@ Virtual forced-state methods notify immediately when they change a bit. This is 
 ### Contact type names
 
 `IDInputTrigger.Type` returns the public `SpiralLab.Sirius3.IO.InputTypes` enum: `A` is active-high/normally-open and `B` is active-low/normally-closed. It is a read-only description of the chosen trigger implementation, not an output command or wiring configuration. The contact convention and any hold/debounce duration must match the sensor and polling interval.
+
+### External commands in the WinForms demo
+
+[editor_dio](../demos/editor_dio/Form1.cs) polls extension I/O on a 100 ms form timer. A rising edge on a connected input **can request laser marking**. Review the wiring and inhibit unintended triggers before opening the demo.
+
+| Input bit | Action on an observed rising edge |
+|---|---|
+| 0 / 1 | Request Page1 / Page2 on the current document. |
+| 2 | Await the marker stop without an automatic reset. |
+| 3 | Request an explicit marker reset. |
+| 15 | Open `cal_100mm_5x5.sirius3` under `Config.RecipePath` and request Page1 only if opening succeeds. |
+
+Busy markers reject start and recipe replacement. The demo checks document regeneration and marker readiness without adding a reset to a start request. Output bits 0, 1 and 2 mirror Ready, Busy and Error. Use a separate acknowledgement protocol if the external controller needs a job-specific result. The form stops polling and detaches the handler before device cleanup.
 
 ## 5. Controller list conditions and Edge waiting
 

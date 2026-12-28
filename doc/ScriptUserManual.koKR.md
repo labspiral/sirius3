@@ -1,6 +1,6 @@
 # Sirius3 IScript 개발자 매뉴얼 (C# Scripting Integration)
 
-> API 기준: Sirius3 Core/UI 1.17.2 (공개 기능)
+> Sirius3 Core/UI 1.18.0 API 기준
 
 [English](ScriptUserManual.md) | [한국어](ScriptUserManual.koKR.md) | [전체 안내서](README.koKR.md)
 
@@ -97,7 +97,7 @@ public class MyProductionScript : Script
 
 ## 4. 공개 데모 (Public Demo)
 
-공개 저장소의 `demos/editor_script`가 기준 예제입니다.
+[editor_script 데모](../demos/editor_script/Form1.cs)에서 텍스트를 생성하기 전에 작업 중인 도면을 저장합니다. 텍스트 생성 버튼은 `ActNew()`로 문서를 초기화한 뒤 샘플을 추가합니다.
 
 - `Form1.cs`: `EntitySiriusText`를 만들고 `TextConverter = TextConverters.SimpleScript`, `SourceText = "NextSerialNo(1)"`, `IsAllowConvert = true`를 설정합니다.
 - `Marker.ScriptInstance`: 현재 Marker가 사용할 `IScript` 인스턴스입니다.
@@ -110,13 +110,11 @@ CSV, Database, Network 접근처럼 오래 걸리거나 실패할 수 있는 작
 
 ## 5. UI와의 통합 (UI Integration)
 
-커스텀하게 작성된 `.cs` 파일이나 빌드된 `.dll` 파일을 사용하는 방법은 다음과 같습니다.
+마커가 대기 상태일 때 신뢰할 수 있는 `.cs` 또는 `.dll` 파일을 불러옵니다. `ScriptFactory.Create(fileName)`가 스크립트를 반환한 경우에만 기존 인스턴스를 교체합니다. 데모의 열기와 저장 버튼은 직렬화된 `.script` 설정을 다룹니다. 초기화 버튼은 새 기본 스크립트를 할당합니다.
 
-1. **스크립트 등록**: `Marker.ScriptInstance`에 `IScript` 인스턴스를 할당합니다.
-   - 기본 구현은 Marker마다 별도의 ScriptInstance를 사용합니다.
-   - 같은 인스턴스를 여러 Marker에 동시에 할당하지 마십시오.
-2. **속성창 활용**: 상속받은 클래스에서 정의한 `public` 프로퍼티는 Sirius3 UI의 속성창(Property Grid)에 자동으로 나타나며, 마킹 중 실시간 변경이 가능합니다.
-3. **실시간 반영**: 시리얼 번호 증가나 데이터 변경 시 `NotifyPropertyChanged`가 호출되므로 UI는 즉시 갱신됩니다.
+마커는 할당된 `ScriptInstance`를 소유하며 교체하거나 마커를 해제할 때 기존 인스턴스를 해제합니다. 같은 스크립트를 다른 마커에 할당하면 `InvalidOperationException`이 발생합니다. 마커마다 별도 인스턴스를 만들거나 복제합니다. 연결된 인스턴스를 응용 프로그램에서 따로 해제하지 마십시오.
+
+스크립트를 선택하면 PropertyGrid에서 표시 가능한 속성을 확인할 수 있습니다. 작업을 시작하기 전에 편집을 마칩니다. 일련번호 증가와 같은 변경은 `NotifyPropertyChanged`로 알립니다.
 
 ---
 

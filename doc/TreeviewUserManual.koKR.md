@@ -1,6 +1,6 @@
 # TreeView Page Control User Manual
 
-> API 기준: Sirius3 Core/UI 1.17.2 (공개 기능)
+> Sirius3 Core/UI 1.18.0 API 기준
 
 [English](TreeviewUserManual.md) | [한국어](TreeviewUserManual.koKR.md) | [전체 안내서](README.koKR.md)
 
@@ -43,12 +43,12 @@ TreeView에서도 방향키를 제외한 Editor·Marker 단축키를 전달합�
 | `F` / `CTRL+F` | 선택 대상 화면 맞춤, 선택이 없으면 활성 Layer 전체 맞춤 |
 | `V` / `Shift+V` | 다음 / 이전 Grip |
 | `G` | Grip 자석 스냅 전환 |
-| `F1` | 시뮬레이션 |
+| `F1` / `Ctrl+F1` / `Ctrl+Alt+F1` | 빠른 / 보통 / 느린 시뮬레이션 |
 | `F4` | Preview |
 | `F5` | 현재 Page 실제 가공 시작 |
 | `F6` / `F8` | Stop / Reset |
 
-F5는 TreeView에 포커스가 있어도 실제 Marker Start로 이어질 수 있습니다.
+F5는 TreeView에 포커스가 있어도 실제 가공을 시작할 수 있습니다. 장치, 활성 페이지, 작업 영역을 먼저 확인하십시오. 확인 도중 문서·마커·페이지가 바뀌거나 문서 재생성 또는 마커 준비가 실패하면 시작하지 않습니다. 대상과 오류 원인을 확인한 뒤 다시 시도하십시오.
 
 문자 단축키는 WinForms·WPF의 Page·Block·Substrate·Wafer 트리에서 동일하게
 동작합니다. 처리한 문자 키로 다른 노드를 검색하지 않습니다. 텍스트 입력 칸은

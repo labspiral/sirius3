@@ -1,41 +1,31 @@
 # SCANLAB RTC4 Controller User Manual
 
-> API reference: Sirius3 Core/UI 1.17.2 (public features)
+> Sirius3 Core/UI 1.18.0 API reference
 
 [English](Rtc4UserManual.md) | [한국어](Rtc4UserManual.koKR.md) | [All guides](README.md)
 
-## 1. Location of RTC4
+## 1. RTC4 and RTC4e
 
-RTC4/RTC4e is an earlier-generation controller with a 16-bit coordinate system and comparatively small list buffers. Sirius3 continues to support RTC4, but commands with names similar to RTC5/RTC6 may differ in available interfaces, units, and firmware requirements.
+RTC4 uses 16-bit XY/Z coordinates. Check the installed board, firmware and options before selecting a feature. Commands with similar names on later cards can have different units or prerequisites.
 
-## 2. Core Specifications
+## 2. Capacity and timing
 
-- XY/Z coordinates: 16 bits
-- Sirius 3 Single List Capacity: 8,000 commands
-- The table: 2
-- Measurement channels: 2
-- Scanner time: 10 μs unit
+- Sirius3 single list capacity is 8,000 commands. Allow space for laser, delay, I/O and end commands as well as moves. Use `ListBufferTypes.Auto` for larger jobs.
+- The controller supports two correction tables, up to two simultaneous measurement channels and a 10 µs scanner time base.
 
-The list enters not only the move command, but also the laser, delay, I/O and closing command. Long tasks use `ListBufferTypes.Auto` and leave the buffer free.
+## 3. Supported functions
 
-## 3. Features Features Supported by Sirius3
+RTC4 supports jump, mark, arc, raster, timed marking, classic MoF, variable jump/polygon delays, elliptical Wobbel, measurement, conditional I/O and interrupts. Check the installed options for a second head and 3D operation.
 
-- Basic `Jump`, `Mark`, `Arc`, Raster, Timed Marking
-- 2nd Head and 3D Options
-- Classic MoF
-- Variable Jump/Polygon Delay
-- RTC4 Wobbel
-- Measurement, Conditional I/O, Interrupt
+**RTC4 does not support Sky Writing.** The Sirius3 RTC4 driver also lacks `IRtcAutoLaserControl`, `IRtcSerialComm`, `IRtcStepper` and `IRtcSCANAhead`. The [measurement demo](MeasurementUserManual.md) requires four channels. Its buttons reject RTC4 before changing the document, even with Sky Writing off.
 
-RTC4 implementation does not provide `IRtcSkyWriting`, `IRtcAutoLaserControl`, `IRtcSerialComm`, `IRtcStepper`, `IRtcSCANAhead`. Do not apply the settings for RTC5/RTC6 to RTC4.
+## 4. KFactor and correction
 
-## 4. KFactor and Correction
+Multiply the position in mm by `KFactor` in bits/mm to get controller coordinates in bits. KFactor sets the overall scale. The `.ctb` correction table compensates for position-dependent lens and scanner distortion.
 
-The unit of `KFactor` is bits/mm and **Controller position (bit) = User input position (mm) × KFactor (bits/mm)**. KFactor adjusts the entire shrimp, and the `.ctb` correction file reduces the lens and scanner distortion depending on the field position.
+## 5. Laser port
 
-## 5. Laser port and safety.
-
-The functionality and polarity of `LASER1`, `LASER2`, `LASERON` vary depending on the Laser Mode and board settings. Do not assume the pin behavior of RTC5/RTC6 and check it by the hardware manual of the RTC4 generation, the real line, the voltage level and the oscilloscope measurement.
+The laser mode and board settings determine the function and polarity of `LASER1`, `LASER2` and `LASERON`. Verify pin assignments, wiring and voltage levels against the applicable RTC4 hardware manual and check signals with an oscilloscope before enabling emission.
 
 ---
 2026 Copyright (c) SpiralLAB. All rights reserved.

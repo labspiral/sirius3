@@ -1,6 +1,6 @@
 # TextConverters & ITextConvertible Developer Manual
 
-> API 기준: Sirius3 Core/UI 1.17.2 (공개 기능)
+> Sirius3 Core/UI 1.18.0 API 기준
 
 [English](TextConvert.md) | [한국어](TextConvert.koKR.md) | [전체 안내서](README.koKR.md)
 
@@ -36,39 +36,32 @@
 
 ## 4. 변환 시점과 실패 처리
 
-Marker는 `ITextConvertible` 개체를 가공할 때마다 변환을 시도합니다. 변환 결과가 기존 `ConvertedText`와 다르면 Text/Barcode 형상을 다시 생성한 뒤 리스트를 만듭니다.
+변환이 활성화되면 마커는 대상을 처리할 때마다 값을 구하고 텍스트나 바코드 형상을 반영한 가공용 복사본을 준비합니다. 임시 복사본은 가공 후 라이브러리가 해제합니다. 결과가 null 또는 빈 문자열이거나 스크립트 평가 실패, 파일 소진, 오프셋 데이터 누락, 잘못된 링크가 발생하면 작업이 중지됩니다. 로그에서 개체 이름과 변환 방식을 확인합니다.
 
-다음 경우에는 오류를 기록하고 현재 마킹을 중지합니다.
-
-- 변환 결과가 `null` 또는 빈 문자열
-- SimpleScript 평가 실패
-- File의 다음 줄이 없거나 빈 줄
-- Offset ExtensionData가 비어 있음
-- Link 대상이 없거나 대상도 Link를 사용
-
-동적 데이터는 실행 전에 Preview 또는 가상 Marker로 검증하고, 오류 로그에 Entity Name과 변환 방식을 남기십시오.
+파일 또는 일련번호 변환을 검증할 때는 시험 데이터와 별도로 복사한 입력 큐를 사용하십시오. 마커 미리보기는 실제 장비를 동작시킬 수 있습니다.
 
 ## 5. TextConverters.Event
 
-`IMarker.OnTextConvert`에서 현재 Marker, WorkingSet과 대상 개체를 보고 문자열을 반환합니다.
+`IMarker.OnTextConvert`에 전달된 마커와 변환 대상 중 대상 개체를 기준으로 반환값을 결정합니다. 변환 방식과 입력을 변경할 때는 변환을 잠시 비활성화합니다. 설정이 끝난 뒤 활성화하면 설정 중인 스크립트가 평가되는 것을 피할 수 있습니다.
 
 ```csharp
-document.FindByName("MyBarcode", out IEntity barcodeEntity);
-var barcode = barcodeEntity as ITextConvertible;
-barcode.IsAllowConvert = true;
+if (!document.FindByName("MyBarcode", out IEntity barcodeEntity) ||
+    !(barcodeEntity is ITextConvertible barcode))
+    throw new InvalidOperationException("Missing conversion target MyBarcode.");
+barcode.IsAllowConvert = false;
 barcode.TextConverter = TextConverters.Event;
+barcode.IsAllowConvert = true;
 
 marker.OnTextConvert -= Marker_OnTextConvert;
 marker.OnTextConvert += Marker_OnTextConvert;
 
 string Marker_OnTextConvert(IMarker activeMarker, ITextConvertible target)
 {
-    var entity = (IEntity)target;
-    var offsetIndex = activeMarker.WorkingSet.OffsetIndex;
+    if (target is IEntity entity &&
+        (entity.Name == "MyBarcode" || entity.Name == "MyText"))
+        return DateTime.Now.ToString("HH:mm:ss");
 
-    return entity.Name == "MyBarcode"
-        ? $"LOT-{offsetIndex:D3}-{DateTime.Now:HHmmss}"
-        : target.SourceText;
+    return target?.SourceText;
 }
 ```
 
@@ -79,23 +72,25 @@ string Marker_OnTextConvert(IMarker activeMarker, ITextConvertible target)
 `SourceText`를 `Marker.ScriptInstance`의 C# Script 식으로 평가합니다.
 
 ```csharp
-document.FindByName("MyText", out IEntity textEntity);
-var text = textEntity as ITextConvertible;
-text.IsAllowConvert = true;
+if (!document.FindByName("MyText", out IEntity textEntity) ||
+    !(textEntity is ITextConvertible text))
+    throw new InvalidOperationException("Missing conversion target MyText.");
+text.IsAllowConvert = false;
 text.TextConverter = TextConverters.SimpleScript;
 text.SourceText = @"Time(""HH:mm:ss"")";
+text.IsAllowConvert = true;
 ```
 
 Serial 예:
 
 ```csharp
-barcode.SourceText = @"NextSerialNo(1)";
+text.SourceText = @"NextSerialNo(1)";
 ```
 
 여러 줄 예:
 
 ```csharp
-barcode.SourceText = @"
+text.SourceText = @"
 string date = Date(""yyMMdd"");
 string serial = NextSerialNo(""D5"");
 string shift = Shift(""A"", ""B"", ""C"");
@@ -110,13 +105,15 @@ Script 파일과 `IScript` 구현은 `ScriptUserManual.md` 및 공개 `demos/edi
 `ExternalFile`의 첫 줄부터 한 줄씩 읽습니다. 실제 마킹에 사용한 줄은 파일에서 제거되므로 원본 파일과 생산용 Queue 파일을 분리하십시오.
 
 ```csharp
-document.FindByName("MyBarcode", out IEntity barcodeEntity);
-var barcode = barcodeEntity as ITextConvertible;
-barcode.IsAllowConvert = true;
+if (!document.FindByName("MyBarcode", out IEntity barcodeEntity) ||
+    !(barcodeEntity is ITextConvertible barcode))
+    throw new InvalidOperationException("Missing conversion target MyBarcode.");
+barcode.IsAllowConvert = false;
 barcode.TextConverter = TextConverters.File;
 barcode.ExternalFile = Path.Combine(
     AppDomain.CurrentDomain.BaseDirectory,
     "test.txt");
+barcode.IsAllowConvert = true;
 ```
 
 File을 두 개체가 동시에 공유하면 각 개체가 줄을 따로 소비합니다. 같은 데이터를 Barcode와 Text에 표시하려면 하나를 Event/File Master로 만들고 다른 하나는 Link를 사용하는 편이 안전합니다.
@@ -161,37 +158,36 @@ marker.Offsets = new[]
 
 ## 9. TextConverters.Link
 
-다른 `ITextConvertible` 개체의 현재 `ConvertedText`를 Entity Name으로 가져옵니다. Barcode와 사람이 읽는 Text를 같은 값으로 유지할 때 유용합니다.
+`LinkEntity`에는 다른 개체의 이름을 지정합니다. 예제에서 `MyText`는 `MyBarcode`의 현재 `ConvertedText`를 읽습니다. 먼저 5장의 `Marker_OnTextConvert` 핸들러를 정의합니다.
 
 ```csharp
-document.FindByName("MyBarcode", out IEntity barcodeEntity);
-var barcode = barcodeEntity as ITextConvertible;
-barcode.IsAllowConvert = true;
-barcode.TextConverter = TextConverters.Event;
+if (!document.FindByName("MyBarcode", out IEntity barcodeEntity) ||
+    !(barcodeEntity is ITextConvertible barcode) ||
+    !document.FindByName("MyText", out IEntity textEntity) ||
+    !(textEntity is ITextConvertible text))
+    throw new InvalidOperationException("Create MyBarcode and MyText first.");
 
-document.FindByName("MyText", out IEntity textEntity);
-var text = textEntity as ITextConvertible;
-text.IsAllowConvert = true;
+barcode.IsAllowConvert = text.IsAllowConvert = false;
+barcode.TextConverter = TextConverters.Event;
+marker.OnTextConvert -= Marker_OnTextConvert;
+marker.OnTextConvert += Marker_OnTextConvert;
+
 text.TextConverter = TextConverters.Link;
 text.LinkEntity = "MyBarcode";
+barcode.IsAllowConvert = true;
+text.IsAllowConvert = true;
 ```
 
-Link 대상은 마킹 순서에서 Link 개체보다 먼저 변환되어야 합니다. 그렇지 않으면 이전 값이나 빈 값이 사용될 수 있습니다. **Link → Link 연쇄는 Sirius3 1.12.1부터 오류로 기록하고 마킹을 중지합니다.**
-
-여러 Marker가 같은 Document를 사용할 때 Link는 Marker별 Snapshot이 아니라 조회 시점의 Document 전역 최신 `ConvertedText`를 읽습니다. 이미 만들어진 가공 Clone의 문자열과 형상은 이후 Master 값이 바뀌어도 유지됩니다.
+빈 값이나 이전 값이 사용되지 않도록 바코드를 연결된 텍스트보다 먼저 처리합니다. 연결 대상도 `Link` 방식이면 오류를 기록하고 가공을 중지합니다. 여러 마커가 한 문서를 공유하면 조회 시점에 원본의 최신 값을 읽습니다. 이후 값이 바뀌어도 이미 준비한 가공용 복사본은 유지됩니다.
 
 ## 10. 데모 실행 흐름
 
-`demos/editor_barcode_textconvert/Form1.cs`의 흐름은 다음과 같습니다.
-
-1. `EditorHelper.CreateDevices`로 가상 또는 INI 설정 장치를 생성합니다.
-2. `SiriusEditorControl.RegisterDevices`로 장치를 등록합니다.
-3. `Marker.Ready`로 Document, View, RTC, Laser와 PowerMeter를 연결합니다.
-4. `CreateDataMatrix`와 `CreateText`로 `MyBarcode`, `MyText`를 추가합니다.
-5. 각 버튼에서 TextConverter와 보조 속성을 바꿉니다.
-6. PropertyGrid를 새로 고치고 Marker Preview/Start로 결과를 확인합니다.
-
-종료 시 Marker/Device, Document를 해제하고 `Core.Cleanup()`을 호출하십시오.
+1. [editor_barcode_textconvert](../demos/editor_barcode_textconvert/Form1.cs)의 장치 초기화와 마커 준비가 끝날 때까지 기다립니다. **Create**를 누르기 전에 작업 중인 도면을 저장합니다. `ActNew()`로 문서를 초기화한 뒤 `MyBarcode`(Data Matrix)와 `MyText`(Windows 텍스트)를 함께 추가합니다.
+2. 두 개체를 생성하거나 같은 구성의 샘플을 다시 열면 변환 버튼을 사용할 수 있습니다. 활성 레이어에서 두 이름이 각각 하나씩만 존재하도록 합니다. 대상이 없거나 이름·형식이 다르거나 중복되면 먼저 원래 구성을 복원합니다. 가공·시뮬레이션·종료 중이거나 편집이 잠겨 있으면 변경하지 않습니다.
+3. **Event Handler**는 각 대상에 현재 시각을 제공합니다. **Link**는 바코드를 먼저 처리한 뒤 텍스트에 같은 값을 사용합니다. 레이어에서 바코드가 텍스트보다 앞에 있어야 합니다. **Simple Script**는 바코드에 `NextSerialNo(1)`, 텍스트에 `Time("HH:mm:ss")`를 설정합니다.
+4. **External File**은 실행 파일 옆의 `test.txt`를 사용합니다. 파일이 없으면 기존 변환 모드를 유지합니다. 두 개체가 각각 한 줄씩 소비하므로 시험 데이터를 따로 준비합니다.
+5. **Offset with Extension Data**는 X = −10 mm와 +10 mm 두 위치에 대상별로 다른 값을 설정합니다. 모드를 전환하거나 새 문서를 만들거나 파일을 열면 데모의 오프셋 배열이 그대로 연결된 경우에만 이전 배열을 복원합니다.
+6. 종료할 때 `DisposeDevices()` 완료를 기다립니다. 콜백을 분리하고 호스트 소유 문서를 해제한 뒤 `Core.Cleanup()`을 호출합니다.
 
 ## 관련 기능
 

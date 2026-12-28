@@ -66,7 +66,7 @@ Idiomas: [English](README.md) · [한국어](README.koKR.md) · [简体中文](R
    - G-code (`.gcode`, `.ngc`): trayectorias para CNC y láser.
    - CXF/LFF/FNT/DOT: fuentes externas para SiriusText.
 - Comunicación remota y datos dinámicos
-   - Conexiones TCP/IP, serie (RS-232), WebSocket y MQTT para controlar el marcador y acceder a datos
+   - Control del marcador y acceso a datos mediante TCP/IP, puerto serie (RS-232), WebSocket o MQTT 5.0
    - Servidor HTTP MCP integrado para registro de editores, edición de documentos y entidades, simulación y control de dispositivos registrados mediante IA
    - Conversión de datos de texto y códigos de barras mediante eventos, archivos, desplazamientos, entidades vinculadas y scripts C#
 - Documentos, editores y simulación

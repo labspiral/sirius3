@@ -1,6 +1,6 @@
 # PropertyGrid User Manual
 
-> API reference: Sirius3 Core/UI 1.17.2 (public features)
+> Sirius3 Core/UI 1.18.0 API reference
 
 [English](PropertyGridUserManual.md) | [한국어](PropertyGridUserManual.koKR.md) | [All guides](README.md)
 
@@ -47,8 +47,7 @@ relationships. A change to appearance does not necessarily change laser output.
 
 WinForms and WPF expose the same document/device property workflow with their
 native controls. The description area and dropdowns follow the host's font/DPI.
-Editing is restricted while the marker is busy. Verify the selected device and
-its readiness before starting processing.
+The WinForms entity grid is disabled during document simulation and while the marker is busy. Stop the current operation before editing. After switching documents, select the target again and check its pen. If regeneration or `marker.Ready(document)` fails, correct the error before previewing or marking.
 
 See [Editor](EditorUserManual.md), [TreeView](TreeviewUserManual.md),
 [WinForms](WinForms.md), [WPF](WPF.md) and [Font Editor](FontEditorUserManual.md).

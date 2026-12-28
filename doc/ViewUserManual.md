@@ -1,6 +1,6 @@
 # View and camera guide
 
-> API reference: Sirius3 Core/UI 1.17.2 (public features)
+> Sirius3 Core/UI 1.18.0 API reference
 
 [English](ViewUserManual.md) | [한국어](ViewUserManual.koKR.md) | [All guides](README.md)
 
@@ -30,6 +30,13 @@ other supported paths before machining a surface model.
 Keep referenced OBJ/MTL/images together at import. Saved documents retain imported
 texture data. If an image is missing or a model looks wrong, inspect the import
 log and physical dimensions. See [entities](EntityUserManual.md).
+
+### Display a stitched background
+
+`IView.StitchedImage` holds one background grid per view. In [editor_stitchedimage](../demos/editor_stitchedimage/Form1.cs), create the grid first, then select exactly four 3000 × 3000 pixel images for the 2 × 2 grid. Files fill the rows from left to right. If any file fails to decode or has the wrong dimensions, the demo keeps the previous tiles.
+
+- `SetImage(row, column, bitmap)` copies the pixels. When publishing through `IStitchedImageSource.ImageReceived`, keep the bitmap or `Scan0` buffer valid until the synchronous callback returns. The source can then reuse or release it.
+- `ClearImages()` clears the cells and keeps the grid attached. Assigning another grid or `null` disposes the previous grid and unsubscribes it from the source. Disposing the view also releases its grid. Give each view its own grid.
 
 ## 4. Selection and simulation
 

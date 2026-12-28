@@ -38,6 +38,10 @@ namespace Demos
     /// </summary>
     public partial class Form1 : Form
     {
+        private bool initializationFailed;
+
+        private volatile bool cleanupStarted;
+
 
         /// <summary>
         /// Form constructor
@@ -48,36 +52,40 @@ namespace Demos
             InitializeComponent();
             this.Load += Form1_Load;
             bool closeAfterCleanup = false;
-            bool cleanupStarted = false;
             this.FormClosing += async (s, e) =>
             {
                 if (closeAfterCleanup) return;
                 e.Cancel = true;
                 if (cleanupStarted) return;
-                var dlgResult = MessageBox.Show(this, $"Do you really want to terminate program ?", "WARNING", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
+                var dlgResult = initializationFailed ? DialogResult.Yes : MessageBox.Show(this, $"Do you really want to terminate program ?", "WARNING", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
                 if (dlgResult != DialogResult.Yes)
                 {
                     e.Cancel = true;
                     return;
                 }
                 cleanupStarted = true;
+                SpiralLab.Sirius3.UI.Config.OnCreateEntityPen -= Config_OnCreateEntityPen;
+                SpiralLab.Sirius3.UI.Config.OnCreateLayerPen -= Config_OnCreateLayerPen;
                 await System.Threading.Tasks.Task.Yield();
                 try
                 {
                     // Dispose instances
                     // 인스턴스 해제
+                    var marker = siriusEditorControl1.Marker;
                     try { await siriusEditorControl1.DisposeDevices(); }
                     catch (Exception deviceException) { System.Diagnostics.Trace.WriteLine(deviceException); }
+
+                    if (marker != null)
+                    {
+                        marker.OnMarkLayerPen -= Marker_OnMarkLayerPen;
+                        marker.OnMarkEntityPen -= Marker_OnMarkEntityPen;
+                    }
 
                     // Dispose document
                     // 문서 해제
                     var doc = siriusEditorControl1.Document;
                     siriusEditorControl1.Document = null;
                     doc?.Dispose();
-
-                    // Clean up SIRIUS3 library
-                    // SIRIUS3 라이브러리 정리
-                    SpiralLab.Sirius3.Core.Cleanup();
                 }
                 catch (Exception exception)
                 {
@@ -110,11 +118,25 @@ namespace Demos
         {
             // Create devices
             // 장치 생성
-            EditorHelper.CreateDevices(out IRtc rtc, out ILaser laser, out IDInput dInExt1, out IDInput dInLaserPort, out IDOutput dOutExt1, out IDOutput dOutExt2, out IDOutput dOutLaserPort, out IPowerMeter powerMeter, out IMarker marker);
+            if (!EditorHelper.CreateDevices(out IRtc rtc, out ILaser laser, out IDInput dInExt1, out IDInput dInLaserPort, out IDOutput dOutExt1, out IDOutput dOutExt2, out IDOutput dOutLaserPort, out IPowerMeter powerMeter, out IMarker marker))
+            {
+                initializationFailed = true;
+                System.Windows.Forms.MessageBox.Show(this, "Device or marker initialization failed. Check the configuration and log.",
+                    "Sirius3", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                Close();
+                return;
+            }
             
             siriusEditorControl1.RegisterDevices(rtc, laser, powerMeter, dInExt1, dInLaserPort, dOutExt1, dOutExt2, dOutLaserPort, marker);
 
-            marker.Ready(siriusEditorControl1.Document, siriusEditorControl1.View, rtc, laser, powerMeter);
+            if (!marker.Ready(siriusEditorControl1.Document, siriusEditorControl1.View, rtc, laser, powerMeter))
+            {
+                initializationFailed = true;
+                System.Windows.Forms.MessageBox.Show(this, "Device or marker initialization failed. Check the configuration and log.",
+                    "Sirius3", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                Close();
+                return;
+            }
         }
 
         private EntityLayerPen Config_OnCreateLayerPen(IDocument document, System.Drawing.Color color)
@@ -208,7 +230,9 @@ namespace Demos
         private void BtnPrepare_Click(object sender, EventArgs e)
         {
             var document = siriusEditorControl1.Document;
-            document.ActNew();
+            if (cleanupStarted || siriusEditorControl1.Marker?.IsBusy != false
+                || document == null || !document.ActNew())
+                return;
             var oldPage = document.ActivePage;
 
             {
@@ -246,8 +270,9 @@ namespace Demos
 
         private void BtnEventHandler_Click(object sender, EventArgs e)
         {
-            var document = siriusEditorControl1.Document;
             var marker = siriusEditorControl1.Marker;
+            if (cleanupStarted || marker == null || marker.IsBusy)
+                return;
 
             marker.OnMarkLayerPen -= Marker_OnMarkLayerPen;
             marker.OnMarkLayerPen += Marker_OnMarkLayerPen;
@@ -256,30 +281,36 @@ namespace Demos
             marker.OnMarkEntityPen += Marker_OnMarkEntityPen;
         }
 
-        private void BtnMarkPage1_Click(object sender, EventArgs e)
+        private async void BtnMarkPage1_Click(object sender, EventArgs e)
         {
             var document = siriusEditorControl1.Document;
             var marker = siriusEditorControl1.Marker;
 
-            if (marker.IsBusy)
+            if (cleanupStarted || marker == null || marker.IsBusy || document == null || document.IsSimulationWorking)
                 return;
 
-            marker.Reset();
-            marker.Ready(document);
-            marker.Start(DocumentPages.Page1);
+            if (!marker.Reset() || !marker.Ready(document))
+                return;
+            if (cleanupStarted || Disposing || IsDisposed || marker != siriusEditorControl1.Marker)
+                return;
+
+            await marker.Start(DocumentPages.Page1);
         }
 
-        private void BtnMarkPage2_Click(object sender, EventArgs e)
+        private async void BtnMarkPage2_Click(object sender, EventArgs e)
         {
             var document = siriusEditorControl1.Document;
             var marker = siriusEditorControl1.Marker;
 
-            if (marker.IsBusy)
+            if (cleanupStarted || marker == null || marker.IsBusy || document == null || document.IsSimulationWorking)
                 return;
 
-            marker.Reset();
-            marker.Ready(document);
-            marker.Start(DocumentPages.Page2);
+            if (!marker.Reset() || !marker.Ready(document))
+                return;
+            if (cleanupStarted || Disposing || IsDisposed || marker != siriusEditorControl1.Marker)
+                return;
+
+            await marker.Start(DocumentPages.Page2);
         }
 
         private bool Marker_OnMarkLayerPen(IMarker marker, EntityLayerPen pen)

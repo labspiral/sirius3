@@ -103,10 +103,9 @@ namespace Demos
         }
 
         /// <summary>
-        /// Simulate continous grabbing an image from a camera 
+        /// Simulates camera acquisition with one file per grid cell in row-major order.
         /// </summary>
-        /// <returns>True if images were successfully grabbed; otherwise, false.</returns>
-        public bool MoveAndGrabs(EntityStitchedImage entityStitchedImage, IScanner scanner)
+        public void MoveAndGrabs(EntityStitchedImage entityStitchedImage, IScanner scanner, string[] files)
         {
             // 스캐너를 이용하여 스티치 이미지의 각 타일 중심으로 이동 후 카메라에서 이미지를 취득하는 시뮬레이션
             // Simulate moving the scanner to the center of each tile of the stitched image and grabbing images from a camera.
@@ -122,39 +121,36 @@ namespace Demos
             //    }
             //}
 
+            if (files == null || files.Length != Rows * Cols)
+                throw new ArgumentException($"Select exactly {Rows * Cols} images.");
 
-
-            // In this demo, instead of grabbing images from a camera, we simulate grabbing images from a camera by opening image files from the file system.
-            // 이 데모에서는 카메라로부터 이미지를 취득하는 대신, 파일 시스템에서 이미지 파일을 열어 카메라에서 이미지를 가져오는 것을 시뮬레이션합니다.
-            var dlg = new System.Windows.Forms.OpenFileDialog();
-            dlg.Title = $"Open {Rows*Cols}Image Files with {WidthPixels}x{HeightPixels} Size";
-            dlg.Multiselect = true;
-            dlg.Filter = "Image files (jpg, jpeg, bmp, png, gif, tif, tiff)|*.jpg;*.jpeg;*.bmp;*.png;*.gif;*.tif;*.tiff|All files (*.*)|*.*";
-            if (dlg.ShowDialog() != DialogResult.OK)
-                return false;
-
-            Debug.Assert(dlg.FileNames.Length == Rows * Cols, $"You must select {Rows * Cols} images.");
+            // Decode the entire batch before publishing any cells. A bad file leaves the current grid intact.
+            var tiles = new Bitmap[files.Length];
             try
             {
-                for (int i = 0; i < dlg.FileNames.Length; i++)
+                for (int i = 0; i < files.Length; i++)
                 {
-                    int row = i / Cols;
-                    int col = i % Cols;
-
-                    using Image image = Image.FromFile(dlg.FileNames[i]);
-                    Debug.Assert(image.Width == WidthPixels && image.Height == HeightPixels, $"Image size must be {WidthPixels}x{HeightPixels} pixels.");
-                    using Bitmap bitmap = new Bitmap(image);
-                    NotifyGrabbedImage(row, col, bitmap);
+                    using Image image = Image.FromFile(files[i]);
+                    if (image.Width != WidthPixels || image.Height != HeightPixels)
+                        throw new System.IO.InvalidDataException(
+                            $"{System.IO.Path.GetFileName(files[i])} must be {WidthPixels}x{HeightPixels} pixels.");
+                    tiles[i] = new Bitmap(image);
                 }
-                return true;
+
+                for (int i = 0; i < tiles.Length; i++)
+                {
+                    if (!ReferenceEquals(entityStitchedImage?.Source, this))
+                        return;
+
+                    NotifyGrabbedImage(i / Cols, i % Cols, tiles[i]);
+                }
             }
-            catch(Exception ex)
+            finally
             {
-                System.Windows.Forms.MessageBox.Show($"Error: {ex.Message}");
-                return false;
+                // ImageReceived copies pixels synchronously. The camera still owns every source bitmap.
+                foreach (var tile in tiles)
+                    tile?.Dispose();
             }
         }
-
-
     }
 }

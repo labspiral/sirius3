@@ -36,6 +36,8 @@ namespace Demos
     /// </summary>
     public partial class Form1 : Form
     {
+        private bool initializationFailed;
+
 
         System.Windows.Forms.Timer timer = new System.Windows.Forms.Timer();
 
@@ -54,7 +56,7 @@ namespace Demos
                 if (closeAfterCleanup) return;
                 e.Cancel = true;
                 if (cleanupStarted) return;
-                var dlgResult = MessageBox.Show(this, $"Do you really want to terminate program ?", "WARNING", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
+                var dlgResult = initializationFailed ? DialogResult.Yes : MessageBox.Show(this, $"Do you really want to terminate program ?", "WARNING", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
                 if (dlgResult != DialogResult.Yes)
                 {
                     e.Cancel = true;
@@ -74,10 +76,6 @@ namespace Demos
                     var doc = siriusEditorControl1.Document;
                     siriusEditorControl1.Document = null;
                     doc?.Dispose();
-
-                    // Clean up SIRIUS3 library
-                    // SIRIUS3 라이브러리 정리
-                    SpiralLab.Sirius3.Core.Cleanup();
                 }
                 catch (Exception exception)
                 {
@@ -101,18 +99,26 @@ namespace Demos
         {
             // Create devices
             // 장치 생성
-            EditorHelper.CreateDevices(out IRtc rtc, out ILaser laser, out IDInput dInExt1, out IDInput dInLaserPort, out IDOutput dOutExt1, out IDOutput dOutExt2, out IDOutput dOutLaserPort, out IPowerMeter powerMeter, out IMarker marker);
+            if (!EditorHelper.CreateDevices(out IRtc rtc, out ILaser laser, out IDInput dInExt1, out IDInput dInLaserPort, out IDOutput dOutExt1, out IDOutput dOutExt2, out IDOutput dOutLaserPort, out IPowerMeter powerMeter, out IMarker marker))
+            {
+                initializationFailed = true;
+                System.Windows.Forms.MessageBox.Show(this, "Device or marker initialization failed. Check the configuration and log.",
+                    "Sirius3", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                Close();
+                return;
+            }
 
             // SCANAhead 사용하기 위해 RTC6 카드와 SCANahead 옵션이 장착되어 있어야 합니다.
             // 또한 excelliSCAN (or intelliSCAN IV) 스캔헤드를 사용해야 합니다.
-            Debug.Assert(rtc is Rtc6);
-
-            var rtc6 = rtc as Rtc6;
-            Debug.Assert(rtc6 != null);
-
-            // Check if RTC card is ready for SCANAhead
-            // SCANAhead 사용하기 위한 준비가 되었는지 여부 확인
-            Debug.Assert(rtc.IsSCANAhead);
+            if (!(rtc is Rtc6 rtc6) || !rtc.IsSCANAhead)
+            {
+                EditorHelper.DisposeUnregisteredDevices(marker, dInExt1, dInLaserPort, dOutExt1, dOutExt2, dOutLaserPort, powerMeter, laser, rtc);
+                initializationFailed = true;
+                System.Windows.Forms.MessageBox.Show(this, "This example requires an RTC6 with SCANahead enabled.",
+                    "Sirius3", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                Close();
+                return;
+            }
 
             // Activate auto delays 
             // 스캔 헤드로 부터 Pre-configuration (SCANAhead 를 위한 Preview time, Velocity max, Acc max 파라메터들)이 Load 됨
@@ -121,7 +127,15 @@ namespace Demos
             //or rtc6.CtlDelayAutoByScanAhead(true);
             
             // 활성화 되었는지 재차 확인
-            Debug.Assert(rtc6.IsActivateAutoDelays);
+            if (!rtc6.IsActivateAutoDelays)
+            {
+                EditorHelper.DisposeUnregisteredDevices(marker, dInExt1, dInLaserPort, dOutExt1, dOutExt2, dOutLaserPort, powerMeter, laser, rtc);
+                initializationFailed = true;
+                System.Windows.Forms.MessageBox.Show(this, "SCANahead automatic delays could not be enabled.",
+                    "Sirius3", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                Close();
+                return;
+            }
 
             // Trajectory Acknowledge 
             // Trajectory Acknowledge OK 여부를 rtc.CtlGetStatus(RtcStatus.PositionAckOK) 함수로 확인할 수 있습니다.
@@ -150,10 +164,24 @@ namespace Demos
 
             var document = siriusEditorControl1.Document;
 
-            marker.Ready(document, siriusEditorControl1.View, rtc, laser, powerMeter);
+            if (!marker.Ready(document, siriusEditorControl1.View, rtc, laser, powerMeter))
+            {
+                initializationFailed = true;
+                System.Windows.Forms.MessageBox.Show(this, "Device or marker initialization failed. Check the configuration and log.",
+                    "Sirius3", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                Close();
+                return;
+            }
 
             // Find layer pen for 'White'
-            document.FindByLayerPenColor(System.Drawing.Color.White, out var layerPenWhite);
+            if (!document.FindByLayerPenColor(System.Drawing.Color.White, out var layerPenWhite) || layerPenWhite == null)
+            {
+                initializationFailed = true;
+                System.Windows.Forms.MessageBox.Show(this, "The white layer pen is missing.",
+                    "Sirius3", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                Close();
+                return;
+            }
 
             // Actual velocity + spot distance control
             layerPenWhite.IsALC = true;
@@ -184,7 +212,14 @@ namespace Demos
 
             // Find entity pen for 'White'
             var spotDistance = 0.01; //10 um
-            document.FindByEntityPenColor(System.Drawing.Color.White, out var entityPenWhite);
+            if (!document.FindByEntityPenColor(System.Drawing.Color.White, out var entityPenWhite) || entityPenWhite == null)
+            {
+                initializationFailed = true;
+                System.Windows.Forms.MessageBox.Show(this, "The white entity pen is missing.",
+                    "Sirius3", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                Close();
+                return;
+            }
             entityPenWhite.SpotDistanceSCANa = spotDistance;
         }
 

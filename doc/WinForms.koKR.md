@@ -1,12 +1,12 @@
 # Sirius3 WinForms 통합 가이드
 
-> API 기준: Sirius3 Core/UI 1.17.2 (공개 기능)
+> Sirius3 Core/UI 1.18.0 API 기준
 
 [English](WinForms.md) | [한국어](WinForms.koKR.md) | [WPF](WPF.koKR.md) | [전체 안내서](README.koKR.md)
 
 ## 1. 패키지와 데모 프로젝트
 
-공개 NuGet 패키지 `SpiralLab.Sirius3`, `SpiralLab.Sirius3.UI`, `SpiralLab.Sirius3.Dependencies`를 설치합니다. 1.17.0은 Grip 편집·Font Editor·PDF 페이지 가져오기와 WinForms HiDPI·Remote/MCP 비동기 해제를 지원합니다. Dependencies 패키지가 출력으로 복사하는 런타임 파일도 함께 배포합니다.
+호환되는 `SpiralLab.Sirius3`, `SpiralLab.Sirius3.UI`, `SpiralLab.Sirius3.Dependencies` NuGet 패키지를 사용합니다. Dependencies의 런타임 파일을 응용 프로그램과 함께 배치합니다. 현재 [공용 데모 헬퍼](../demos/helper.cs)는 직접 MQTT 연결에 쓰는 두 오버로드를 호출합니다. 이 파일을 컴파일하는 프로젝트는 `config.ini`에서 다른 프로토콜을 선택해도 Core/UI 1.18.0 이상이 필요합니다. [MQTT 설정](Remote/README.koKR.md)을 참고하십시오.
 
 공개 데모는 Visual Studio 2022 이상과 `net481;net8.0-windows;net9.0-windows`를 사용합니다. 라이브러리는 `net10.0-windows`도 지원하지만 현재 공개 데모의 대상에는 포함되지 않습니다.
 
@@ -33,7 +33,7 @@
 | [editor_ui](../demos/editor_ui/Form1.cs) | 단일 장치용 `Form1`, 다중 장치용 `Form2`, `Demos` 네임스페이스의 편집 가능한 컨트롤 소스 |
 | [editor_multiple2](../demos/editor_multiple2/Form1.cs) | 인덱스별 장치 등록과 전환 |
 | [editor_viewer](../demos/editor_viewer/Form1.cs) | Document를 공유하는 별도 Viewer 창 |
-| [editor_fieldcorrection_3d](../demos/editor_fieldcorrection_3d/README.koKR.md) | 준비된 3D RTC로 패키지의 보정 창을 엽니다. 공용 `config.ini`를 사용합니다. |
+| [editor_fieldcorrection_3d](../demos/editor_fieldcorrection_3d/Form1.cs) | 공용 `config.ini`로 지정한 3D RTC가 준비되면 [3D 보정 창](Correction3dUserManual.koKR.md)을 엽니다. |
 | [editor_remote_mcp](../demos/editor_remote_mcp/MainForm.cs) | 인증된 HTTP MCP 서버와 비동기 종료 |
 
 패키지 컨트롤의 네임스페이스는 `SpiralLab.Sirius3.UI.WinForms`입니다. `editor_ui`의 소스 예제는 `Demos`를 사용하며 계속 NuGet 패키지를 참조합니다.
@@ -50,8 +50,8 @@
 `vi-VN` 또는 `es-ES`를 선택해야 표시됩니다. 자체 프로젝트에 언어 목록을 지정했다면
 필요한 언어를 포함하십시오. 이 설정만으로 데모 자체의 문구가 번역되지는 않습니다.
 
-Sirius3 1.17.2는 직접·간접 참조의 Windows 빌드·게시 출력에서 불필요한 SkiaSharp,
-HarfBuzzSharp, PDFium 네이티브 파일을 제외합니다. `x32`·`x64`로 제공되는 Windows
+Sirius3 1.18.0을 직접 또는 간접 참조하면 Windows 빌드·게시 출력에서 불필요한 SkiaSharp,
+HarfBuzzSharp, PDFium 네이티브 파일이 제외됩니다. `x32`·`x64`로 제공되는 Windows
 x86/x64 파일은 유지하며, ARM64를 명시적으로 선택하면 세 라이브러리의 ARM64
 파일을 보존합니다. 이는 공급사 장치의 ARM64 지원을 의미하지 않습니다.
 `Sirius3FilterNativeAssets=false`로 필터를 끌 수 있습니다. 이전 빌드의 파일은
@@ -71,10 +71,12 @@ static void Main()
     Application.EnableVisualStyles();
     Application.SetCompatibleTextRenderingDefault(false);
 #endif
-    if (!SpiralLab.Sirius3.Core.Initialize())
-        return;
+    bool licensed = SpiralLab.Sirius3.Core.Initialize();
     try
     {
+        if (!licensed)
+            return;
+
         using (var form = new MainForm())
             Application.Run(form);
     }
@@ -84,6 +86,8 @@ static void Main()
     }
 }
 ```
+
+이 예제는 유효한 라이선스가 있을 때만 계속 실행합니다. `Core.Initialize()`가 `false`를 반환하면 평가 모드로 초기화된 상태이므로 종료 전에 `Core.Cleanup()`을 한 번 호출합니다.
 
 이 진입점은 Core 초기화와 정리를 소유합니다. Form은 종료를 허용하기 전에 비동기 장치 해제를 완료해야 합니다. Form에서 Core 초기화나 정리를 중복 호출하지 않습니다.
 
@@ -126,22 +130,27 @@ this.AutoScaleMode = System.Windows.Forms.AutoScaleMode.Dpi;
 
 편집기를 만들기 전에 Core를 초기화합니다. `config*.ini`를 읽고 [helper.cs](../demos/helper.cs)의 데모 Factory로 Scanner, Laser, PowerMeter, DIO와 Marker를 생성하고 초기화합니다. `beginner`는 장치를 직접 생성합니다. 장비 없이 UI를 확인할 때는 가상 장치 Factory를 사용합니다.
 
-장치 초기화에 성공한 뒤 소유 UI 스레드에서 전체 장치 세트를 등록합니다. 다음 코드의 변수는 호스트가 소유하며 초기화를 마친 장치 인스턴스입니다.
+시작 오류를 처리하는 코드 안에서 컨트롤을 소유한 UI 스레드로 다음 초기화 단계를 실행합니다. 데모 헬퍼는 실패할 경우 생성한 장치를 해제하고 출력값을 모두 null로 설정합니다. 생성에 성공한 세트만 등록합니다. 사용하지 않는 포트나 파워 미터는 null일 수 있습니다.
 
 ```csharp
+if (!EditorHelper.CreateDevices(out var rtc, out var laser,
+    out var diExt1, out var diLaserPort, out var doExt1, out var doExt2,
+    out var doLaserPort, out var powerMeter, out var marker))
+    throw new InvalidOperationException("Device initialization failed.");
+
 editor.RegisterDevices(rtc, laser, powerMeter,
     diExt1, diLaserPort, doExt1, doExt2, doLaserPort, marker);
-if (!marker.IsReady)
-    throw new InvalidOperationException("Marker is not ready.");
+if (!marker.Ready(editor.Document, editor.View, rtc, laser, powerMeter))
+    throw new InvalidOperationException("Marker preparation failed.");
 ```
 
-`RegisterDevices`는 Document와 View를 연결하고 `Marker.Ready`를 호출합니다. `Ready`를 반복하기보다 결과 상태와 로그를 확인합니다. `SiriusMultiEditorControl`은 `RegisterDevices(index, ...)`로 각 세트를 등록한 뒤 `SwitchDevices(index)`로 선택합니다.
+`RegisterDevices`는 반환 형식이 `void`이고 내부에서 호출하는 `Ready`의 결과를 전달하지 않습니다. [editor_ui](../demos/editor_ui/Form1.cs) 데모는 `Ready`를 명시적으로 호출해 반환값을 확인한 뒤 다음 단계로 진행합니다. `IsReady`에는 현재 문서와 장치 상태도 반영됩니다. 마커 준비에 실패하면 시작 절차를 중단하고 정상 종료 때와 같은 비동기 절차로 등록한 장치를 해제합니다. [다중 장치 세트](SiriusMultiEditorUserManual.koKR.md)도 참고하십시오.
 
 편집기나 TreeView에서 개체를 선택한 뒤 PropertyGrid를 편집합니다. Document Action을 사용해 Undo/Redo와 형상 재생성을 유지합니다. 공유 Document는 하나의 소유자가 해제하며 다른 Viewer가 사용하는 동안 해제하지 않습니다.
 
 ## 5. MCP와 비동기 종료
 
-장치 등록 후 MCP를 생성합니다. `MCPFactory.CreateServer`는 서버를 생성하고 `await server.Start()`가 인증된 HTTP를 시작합니다. `AccessMode`를 명시하고 편집기가 해제할 서버는 `editor.MCPServer`에 지정합니다. 클라이언트 설정은 [MCP 가이드](MCP.koKR.md), Socket·Serial·WebSocket·MQTT 명령은 [원격 프로토콜](RemoteProtocolManual.koKR.md)을 참고합니다. Remote/MCP 사용 여부는 라이선스 옵션을 따릅니다.
+장치와 마커를 준비한 후 `MCPFactory.CreateServer`로 MCP 서버를 만듭니다. `AccessMode`를 설정한 뒤 `await server.Start()`의 결과를 확인합니다. [직접 MQTT 연결 데모](Remote/README.koKR.md)는 먼저 `editor.Remote = remote`로 등록한 다음 `remote.Start()`를 한 번 호출하고 완료를 기다립니다. 두 기능 모두 Remote 라이선스 옵션이 필요합니다. [MCP 설정](MCP.koKR.md)과 [원격 프로토콜](RemoteProtocolManual.koKR.md)을 참고하십시오.
 
 1.15.0의 `DisposeDevices()`는 `Task`를 반환합니다. 편집기나 Document를 해제하기 전에 소유 UI 스레드에서 호출하고 완료를 기다립니다. 등록된 MCP 서버와 Remote를 먼저 비동기로 해제한 뒤 나머지 장치를 해제합니다. Control의 일반 `Dispose()`는 장치 해제를 대신하지 않습니다.
 

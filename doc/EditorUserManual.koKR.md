@@ -1,6 +1,6 @@
 # EditorControl 사용 설명서
 
-> API 기준: Sirius3 Core/UI 1.17.2 (공개 기능)
+> Sirius3 Core/UI 1.18.0 API 기준
 
 [English](EditorUserManual.md) | [한국어](EditorUserManual.koKR.md) | [전체 안내서](README.koKR.md)
 
@@ -120,6 +120,8 @@ Grip 탐색 전에는 뷰포트에 포커스를 두십시오.
 키는 호스트의 `UI.Config.Keyboard*` 설정을 따릅니다. 시뮬레이션은 화면 표시용입니다.
 **Marker 미리보기는 스캐너를 움직일 수 있고 Marker Start는 실제 장비를 작동할 수
 있습니다.** 사용 전 등록 장치, 작업 영역과 인터록을 확인하십시오.
+
+기본 F5 명령은 확인 창을 열기 전에 활성 페이지를 기억합니다. 페이지·문서·마커가 바뀌거나 마커가 동작 중이거나 문서 재생성 또는 마커 준비에 실패하면 시작을 취소합니다. 이 단축키의 `UI.Config.IsShowMessageBoxWhenMarkerStart` 기본값은 `true`입니다. [마커 API](MarkerUserManual.koKR.md)에서 활성 페이지를 지정하려면 `Start`에 `document.Page`를 전달합니다. 인수를 생략하면 1페이지가 선택됩니다.
 
 ## 6. 클리핑·폰트·프레임워크 연동
 

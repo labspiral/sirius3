@@ -1,12 +1,12 @@
 # Sirius3 WPF 통합 가이드
 
-> API 기준: Sirius3 Core/UI 1.17.2 (공개 기능)
+> Sirius3 Core/UI 1.18.0 API 기준
 
 [English](WPF.md) | [한국어](WPF.koKR.md) | [WinForms](WinForms.koKR.md) | [전체 안내서](README.koKR.md)
 
 ## 1. 패키지와 데모 프로젝트
 
-WPF 편집기 컨트롤은 `SpiralLab.Sirius3.UI`에 포함됩니다. 공개 NuGet 패키지 `SpiralLab.Sirius3`, `SpiralLab.Sirius3.UI`, `SpiralLab.Sirius3.Dependencies`에서 호환되는 버전을 설치합니다. 배포 UI Assembly는 WinForms와 WPF를 모두 제공합니다. 1.17.0은 네이티브 WPF 편집기·장치 패널, Grip 편집·PDF 페이지 가져오기, Remote/MCP 비동기 해제와 Mesh 텍스처 렌더링을 지원합니다.
+`SpiralLab.Sirius3.UI` 어셈블리에 WinForms와 WPF 컨트롤이 포함됩니다. 호환되는 `SpiralLab.Sirius3`, `SpiralLab.Sirius3.UI`, `SpiralLab.Sirius3.Dependencies` 패키지를 사용합니다. 현재 [helper.cs](../demos/helper.cs)를 컴파일하는 데모는 다른 프로토콜을 선택해도 [직접 MQTT 연결 오버로드](Remote/README.koKR.md)를 사용하므로 Core/UI 1.18.0 이상이 필요합니다.
 
 공개 WPF 데모는 Visual Studio 2022 이상과 `net481;net8.0-windows;net9.0-windows`를 사용합니다. 라이브러리는 `net10.0-windows`도 지원하지만 현재 데모 대상에는 포함되지 않습니다.
 
@@ -78,22 +78,27 @@ WPF 레이아웃은 논리적인 1인치당 96단위의 장치 독립 단위를 
 
 공개 소스 `wpf_editor_ui`는 `Demos` 네임스페이스를 사용합니다. 소스 복사본을 수정할 때는 데모의 로컬 XAML 네임스페이스를 사용합니다. Sirius3 컨트롤은 필요한 테마 리소스를 자체 초기화하므로 패키지 사용자가 `WPFThemeManager.Initialize()`를 별도로 호출할 필요는 없습니다.
 
-Window와 편집기를 만들기 전에 `Core.Initialize()`를 호출합니다. `InitializeComponent()` 전에 UI Culture를 선택합니다. Core 초기화 성공 후 Window와 장치 해제가 끝나면 `Core.Cleanup()`을 한 번 호출합니다. 공개 `App.xaml.cs`와 `MainWindow.xaml.cs`에서 Application과 Window의 수명 관리 분담을 확인할 수 있습니다.
+Window와 편집기를 만들기 전에 `Core.Initialize()`를 호출합니다. `InitializeComponent()` 전에 UI Culture를 선택합니다. 반환값이 `false`이면 Core가 평가 모드로 초기화된 상태입니다. 창과 장치를 해제한 뒤 `Core.Cleanup()`을 한 번 호출합니다. 라이선스가 필요해 창을 열기 전에 종료하는 경우에도 정리합니다. 공개 `App.xaml.cs`와 `MainWindow.xaml.cs`에서 Application과 Window의 수명 관리 분담을 확인할 수 있습니다.
 
 ## 4. 장치와 편집 흐름
 
 `config*.ini`를 읽고 공개 [helper.cs](../demos/helper.cs)의 Factory 흐름으로 장치를 생성하고 초기화합니다. 장비 없이 UI를 확인할 때는 가상 Scanner, Laser와 PowerMeter를 사용합니다. `Loaded`에서는 초기화 여부를 검사해 페이지가 다시 로드되어도 장치 세트를 중복 생성하지 않습니다.
 
-초기화에 성공한 전체 장치 세트를 Window의 Dispatcher에서 등록합니다. 다음 코드의 변수는 초기화를 마친 호스트 소유 장치입니다.
+시작 오류를 처리하는 코드 안에서 창의 Dispatcher로 다음 초기화 단계를 실행합니다. 데모 헬퍼는 실패할 경우 생성한 장치를 해제하고 출력값을 모두 null로 설정합니다. 생성에 성공한 세트만 등록합니다. 사용하지 않는 포트나 파워 미터는 null일 수 있습니다.
 
 ```csharp
+if (!EditorHelper.CreateDevices(out var rtc, out var laser,
+    out var diExt1, out var diLaserPort, out var doExt1, out var doExt2,
+    out var doLaserPort, out var powerMeter, out var marker))
+    throw new InvalidOperationException("Device initialization failed.");
+
 editor.RegisterDevices(rtc, laser, powerMeter,
     diExt1, diLaserPort, doExt1, doExt2, doLaserPort, marker);
-if (!marker.IsReady)
-    throw new InvalidOperationException("Marker is not ready.");
+if (!marker.Ready(editor.Document, editor.View, rtc, laser, powerMeter))
+    throw new InvalidOperationException("Marker preparation failed.");
 ```
 
-등록 시 Document와 View를 연결하고 `Marker.Ready`를 호출합니다. 중복 호출하지 않고 Ready 상태와 로그를 확인합니다. 다중 편집기는 `MaxDeviceCounts`를 설정하고 `RegisterDevices(index, ...)`로 등록한 뒤 `SwitchDevices(index)`를 호출합니다.
+`RegisterDevices`는 반환 형식이 `void`이고 내부에서 호출하는 `Ready`의 결과를 전달하지 않습니다. [wpf_editor_ui](../demos/wpf_editor_ui/MainWindow.xaml.cs) 데모는 `Ready`를 명시적으로 호출해 반환값을 확인한 뒤 다음 단계로 진행합니다. `IsReady`에는 현재 문서와 장치 상태도 반영됩니다. 마커 준비에 실패하면 시작 절차를 중단하고 정상 종료 때와 같은 비동기 절차로 등록한 장치를 해제합니다. [다중 장치 세트](SiriusMultiEditorUserManual.koKR.md)도 참고하십시오.
 
 편집기, TreeView와 PropertyGrid는 선택 상태와 Document Action을 공유합니다. 개체를 선택한 뒤 속성을 편집합니다. EntityPen은 개별 경로 조건을, EntityLayerPen은 레이어 실행 단계의 조건을 설정합니다. Undo/Redo는 Document Action을 통해 적용합니다.
 
@@ -112,7 +117,7 @@ Scanner UI의 Multi-Beam 메뉴는 지정된 Scanner가 `IRtcMultiBeam`일 때�
 공개 WPF 데모는 `vi-VN)과 `es-ES` 리소스를 유지합니다.
 [언어와 네이티브 배포 설정](WinForms.koKR.md#언어-리소스와-네이티브-파일)을 동일하게
 적용합니다. [최신 3D 보정 창](Correction3dUserManual.koKR.md#6-통합-3d-보정-절차)은
-1.17.2에서 WinForms와 같은 다섯 단계를 제공합니다.
+1.18.0에서 WinForms와 같은 다섯 단계를 제공합니다.
 
 ## 5. WPF에서 MCP 사용
 

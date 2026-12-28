@@ -1,6 +1,6 @@
 # EntityLayerPen 사용자 설명서
 
-> API 기준: Sirius3 Core/UI 1.17.2 (공개 기능)
+> Sirius3 Core/UI 1.18.0 API 기준
 
 [English](LayerPenUserManual.md) | [한국어](LayerPenUserManual.koKR.md) | [전체 안내서](README.koKR.md)
 
@@ -539,10 +539,10 @@ marker.OnMarkLayerPen += (currentMarker, pen) =>
 
 1. 프로젝트가 공통 [`demos/config.ini`](../demos/config.ini)를 출력 폴더의 `config.ini`로 복사합니다.
 2. `Core.Initialize()`로 라이브러리를 초기화합니다.
-3. `EditorHelper.CreateDevices`가 INI 설정을 읽고 RTC, Laser, DIO, PowerMeter와 Marker를 생성합니다.
-4. `SiriusEditorControl.RegisterDevices`로 장치를 편집기에 등록합니다.
-5. `marker.Ready(document, view, rtc, laser, powerMeter)`로 가공 준비를 완료합니다.
-6. 종료 시 장치와 UI를 정리하고 `Core.Cleanup()`을 호출합니다.
+3. `EditorHelper.CreateDevices`의 성공 여부를 확인한 뒤 `SiriusEditorControl.RegisterDevices`로 반환된 장치를 등록합니다. 실패하면 헬퍼가 생성 중인 장치를 해제하고 출력값을 비웁니다.
+4. `marker.Ready(document, view, rtc, laser, powerMeter)`의 성공 여부를 확인합니다. 문서 재생성에 실패하면 준비가 완료되지 않습니다.
+5. [editor_pen](../demos/editor_pen/Form1.cs)의 이벤트 등록 버튼은 마커가 대기 상태일 때 두 펜 콜백을 함께 연결합니다. 페이지 버튼을 누르면 `marker.Reset()`과 `marker.Ready(document)`를 순서대로 호출합니다. 두 호출이 성공하고 현재 문서와 마커가 가공 준비 상태이면 `await marker.Start(page)`로 요청한 페이지를 가공합니다.
+6. 종료 시 `DisposeDevices()` 완료를 기다리고 데모 콜백을 분리한 뒤 호스트가 소유한 문서를 해제하고 `Core.Cleanup()`을 호출합니다.
 
 ### 확인할 코드
 

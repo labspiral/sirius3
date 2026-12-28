@@ -142,7 +142,68 @@ Layer Pen と Entity Pen で加工条件を変更し、Marker Event で適用処
 
 ## editor_remote
 
-Serial、TCP/IP、WebSocket、MQTT で外部接続し、Marker、Offset、Object 値を読み書きします。サンプルは WebSocket を使用します。
+SpiralLab.Sirius3.UI 1.18.0+ · MQTT 5 · Remote
+
+MQTT 5 の例は `config.ini` で `PROTOCOL=MQTT`、WebSocket の例は `PROTOCOL=WEB` を選択します。エディターごとに次のいずれかを使います。4 つの個別名が接頭辞より優先されます。
+
+Sirius3 の Remote オプションが必要です。エディターで `TOPIC_PREFIX=equipment/laser01` を設定し、HMI と同じブローカーに接続します。エディターごとに別の接頭辞を使います。
+
+```ini
+[REMOTE0]
+PROTOCOL=MQTT
+BROKER_ADDRESS=127.0.0.1
+BROKER_PORT=1883
+TOPIC_PREFIX=equipment/laser01
+```
+
+```ini
+TOPIC_COMMAND=equipment/laser01/command
+TOPIC_RESULT=equipment/laser01/result
+TOPIC_STATE=equipment/laser01/state
+TOPIC_EVENT=equipment/laser01/event
+```
+
+```csharp
+var remote = RemoteFactory.CreateMqtt(0, "Laser01", marker,
+    "127.0.0.1", 1883, "equipment/laser01");
+editor.Remote = remote;
+if (!await remote.Start()) return;
+```
+
+```csharp
+var remote = RemoteFactory.CreateMqtt(0, "Laser01", marker,
+    "127.0.0.1", 1883,
+    commandTopic: "equipment/laser01/command",
+    resultTopic:  "equipment/laser01/result",
+    stateTopic:   "equipment/laser01/state",
+    eventTopic:   "equipment/laser01/event");
+editor.Remote = remote;
+if (!await remote.Start()) return;
+```
+
+`equipment/laser01/result` · `equipment/laser01/state` · `equipment/laser01/event`
+
+先に以下を購読します。State は最新のモードと状態、Result は要求 ID ごとの応答、Event は加工の開始と終了を示します。 保持をオフにして以下の照会を送り、online が true であることを確認します。毎回新しい ID を使います。
+
+```text
+equipment/laser01/command   {"id":"q1","command":"Status"}
+equipment/laser01/result    {"id":"q1","command":"Status","outcome":"Snapshot","reason":""}
+```
+
+設備の条件を確認してから操作を許可します。開始には Remote と Ready が必要です。1～4 ページから一つ選び、命令を一つずつ送ります。
+
+```text
+command → {"id":"run-1","command":"Start","page":1}
+result  ← {"id":"run-1","command":"Start","outcome":"Accepted","reason":""}
+event   ← {"id":"run-1","name":"Started"}
+event   ← {"id":"run-1","name":"Ended","success":true,"elapsedSeconds":1.23}
+```
+
+`Open` は番号付きのレシピのみを開きます。`Start` には 1～4 のページ番号を指定します。`Stop` は新しい ID を使い、`Ended` は `Start` の ID を保持します。加工中は `Reset` と `Open` を拒否します。
+
+> 信頼できるクライアントだけに接続を許可し、命令の Retain を無効にします。非常停止とインターロックはソフトウェアの Stop 命令から独立させてください。
+
+[RealLink2](https://github.com/labspiral/reallink2)
 
 ## editor_remote_mcp
 

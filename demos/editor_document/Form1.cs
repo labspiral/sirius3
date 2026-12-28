@@ -34,6 +34,8 @@ namespace Demos
     /// </summary>
     public partial class Form1 : Form
     {
+        private bool initializationFailed;
+
         
         IDocument docOriginal = null;
         IDocument doc1 = null;
@@ -54,7 +56,7 @@ namespace Demos
                 if (closeAfterCleanup) return;
                 e.Cancel = true;
                 if (cleanupStarted) return;
-                var dlgResult = MessageBox.Show(this, $"Do you really want to terminate program ?", "WARNING", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
+                var dlgResult = initializationFailed ? DialogResult.Yes : MessageBox.Show(this, $"Do you really want to terminate program ?", "WARNING", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
                 if (dlgResult != DialogResult.Yes)
                 {
                     // is marker need to abort ?
@@ -73,14 +75,11 @@ namespace Demos
 
                     // Dispose document
                     // 문서 해제s
+                    viewerControl1.Document = null;
                     siriusEditorControl1.Document = null;
                     docOriginal?.Dispose();
                     doc1?.Dispose();
                     doc2?.Dispose();
-
-                    // Clean up SIRIUS3 library
-                    // SIRIUS3 라이브러리 정리
-                    SpiralLab.Sirius3.Core.Cleanup();
                 }
                 catch (Exception exception)
                 {
@@ -96,19 +95,17 @@ namespace Demos
             this.btnOriginal.Click += (s, e) =>
             {
                 // Revert to original document
-                siriusEditorControl1.Document = docOriginal;
+                if (!ChangeDocument(docOriginal))
+                    return;
                 viewerControl1.Document = docOriginal;
 
                 // Redraw at Editor 
                 siriusEditorControl1.View.DoRender();
 
-                // Zomm to fit 
+                // Zoom to fit
                 viewerControl1.View.ActiveCamera?.ZoomFit(viewerControl1.View, docOriginal.ActivePage.ActiveLayer);
                 // Redraw at Viewer
                 viewerControl1.View.DoRender();
-
-                // Re-assign changed document at Marker
-                siriusEditorControl1.Marker.Ready(docOriginal);
             };
 
             this.btnDoc1.Click += (s, e) =>
@@ -118,22 +115,25 @@ namespace Demos
                     // Create test entity
                     doc1 = DocumentFactory.CreateDefault();
                     var entity = EntityFactory.CreateText("Tahoma", FontStyle.Bold, "DOCUMENT 1", 20);
-                    doc1.ActAdd(entity);
+                    if (!doc1.ActAdd(entity))
+                    {
+                        doc1.Dispose();
+                        doc1 = null;
+                        return;
+                    }
                 }
                 // Change to document1 
-                siriusEditorControl1.Document = doc1;
+                if (!ChangeDocument(doc1))
+                    return;
                 viewerControl1.Document = doc1;
 
                 // Redraw at Editor 
                 siriusEditorControl1.View.DoRender();
 
-                // Zomm to fit 
+                // Zoom to fit
                 viewerControl1.View.ActiveCamera?.ZoomFit(viewerControl1.View, doc1.ActivePage.ActiveLayer);
                 // Redraw at Viewer
                 viewerControl1.View.DoRender();
-
-                // Re-assign changed document at Marker
-                siriusEditorControl1.Marker.Ready(doc1);
             };
 
             this.btnDoc2.Click += (s, e) =>
@@ -143,23 +143,52 @@ namespace Demos
                     // Create test entity
                     doc2 = DocumentFactory.CreateDefault();
                     var entity = EntityFactory.CreateText("Arial", FontStyle.Bold, "DOCUMENT 2", 20);
-                    doc2.ActAdd(entity);
+                    if (!doc2.ActAdd(entity))
+                    {
+                        doc2.Dispose();
+                        doc2 = null;
+                        return;
+                    }
                 }
                 // Change to document2 
-                siriusEditorControl1.Document = doc2;
+                if (!ChangeDocument(doc2))
+                    return;
                 viewerControl1.Document = doc2;
 
                 // Redraw at Editor 
                 siriusEditorControl1.View.DoRender();
 
-                // Zomm to fit 
+                // Zoom to fit
                 viewerControl1.View.ActiveCamera?.ZoomFit(viewerControl1.View, doc2.ActivePage.ActiveLayer);
                 // Redraw at Viewer
                 viewerControl1.View.DoRender();
-
-                // Re-assign changed document at Marker
-                siriusEditorControl1.Marker.Ready(doc2);
             };
+        }
+
+        private bool ChangeDocument(IDocument document)
+        {
+            var marker = siriusEditorControl1.Marker;
+            if (marker == null || marker.IsBusy || document?.ActivePage?.ActiveLayer == null
+                || document.IsSimulationWorking || !document.ActRegen())
+                return false;
+
+            var previous = siriusEditorControl1.Document;
+            if (previous?.IsSimulationWorking == true)
+                return false;
+            siriusEditorControl1.Document = document;
+            if (!ReferenceEquals(siriusEditorControl1.Document, document))
+                return false;
+
+            if (!marker.Ready(document))
+            {
+                siriusEditorControl1.Document = previous;
+                if (previous != null && ReferenceEquals(siriusEditorControl1.Document, previous))
+                    marker.Ready(previous);
+                viewerControl1.Document = siriusEditorControl1.Document;
+                Trace.TraceError("Marker preparation failed during document switch.");
+                return false;
+            }
+            return true;
         }
 
         /// <summary>
@@ -172,14 +201,28 @@ namespace Demos
         {
             // Create devices
             // 장치 생성
-            EditorHelper.CreateDevices(out IRtc rtc, out ILaser laser, out IDInput dInExt1, out IDInput dInLaserPort, out IDOutput dOutExt1, out IDOutput dOutExt2, out IDOutput dOutLaserPort, out IPowerMeter powerMeter, out IMarker marker);
+            docOriginal = siriusEditorControl1.Document;
+            if (!EditorHelper.CreateDevices(out IRtc rtc, out ILaser laser, out IDInput dInExt1, out IDInput dInLaserPort, out IDOutput dOutExt1, out IDOutput dOutExt2, out IDOutput dOutLaserPort, out IPowerMeter powerMeter, out IMarker marker))
+            {
+                initializationFailed = true;
+                System.Windows.Forms.MessageBox.Show(this, "Device or marker initialization failed. Check the configuration and log.",
+                    "Sirius3", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                Close();
+                return;
+            }
 
             siriusEditorControl1.RegisterDevices(rtc, laser, powerMeter, dInExt1, dInLaserPort, dOutExt1, dOutExt2, dOutLaserPort, marker);
 
-            docOriginal = siriusEditorControl1.Document;
             viewerControl1.Document = docOriginal;
 
-            marker.Ready(docOriginal, siriusEditorControl1.View, rtc, laser, powerMeter);
+            if (!marker.Ready(docOriginal, siriusEditorControl1.View, rtc, laser, powerMeter))
+            {
+                initializationFailed = true;
+                System.Windows.Forms.MessageBox.Show(this, "Device or marker initialization failed. Check the configuration and log.",
+                    "Sirius3", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                Close();
+                return;
+            }
         }
     }
 }

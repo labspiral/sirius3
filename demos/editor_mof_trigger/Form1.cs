@@ -36,6 +36,21 @@ namespace Demos
     /// </summary>
     public partial class Form1 : Form
     {
+        private volatile bool cleanupStarted;
+        private bool initializationFailed;
+        private System.Threading.SynchronizationContext uiContext;
+
+        private void PostUpdate(Action update)
+        {
+            if (cleanupStarted)
+                return;
+            uiContext?.Post(_ =>
+            {
+                if (!cleanupStarted && !Disposing && !IsDisposed)
+                    update();
+            }, null);
+        }
+
         // Maximum serial number limit
         // 최대 일련번호 제한값
         const uint maxSerialNo = 100;
@@ -68,20 +83,15 @@ namespace Demos
         /// </summary>
         public Form1()
         {
-            // Initialize SIRIUS3 library
-            // SIRIUS3 라이브러리 초기화
-            SpiralLab.Sirius3.Core.Initialize();
-
             InitializeComponent();
             this.Load += Form1_Load;
             bool closeAfterCleanup = false;
-            bool cleanupStarted = false;
             this.FormClosing += async (s, e) =>
             {
                 if (closeAfterCleanup) return;
                 e.Cancel = true;
                 if (cleanupStarted) return;
-                var dlgResult = MessageBox.Show(this, $"Do you really want to terminate program ?", "WARNING", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
+                var dlgResult = initializationFailed ? DialogResult.Yes : MessageBox.Show(this, $"Do you really want to terminate program ?", "WARNING", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
                 if (dlgResult != DialogResult.Yes)
                 {
                     e.Cancel = true;
@@ -93,18 +103,29 @@ namespace Demos
                 {
                     // Dispose instances
                     // 인스턴스 해제
+                    var scanner = siriusEditorControl1.Scanner;
+                    var marker = siriusEditorControl1.Marker;
                     try { await siriusEditorControl1.DisposeDevices(); }
                     catch (Exception deviceException) { System.Diagnostics.Trace.WriteLine(deviceException); }
+
+                    if (scanner is IRtcMoF rtcMoF)
+                    {
+                        rtcMoF.OnEncoderSignalError -= OnEncoderSignalError;
+                        rtcMoF.OnOutOfVirtualImageField -= OnOutOfVirtualImageField;
+                    }
+                    if (scanner is IRtcFreeVariable rtcFreeVariable)
+                        rtcFreeVariable.OnFreeVariableChanged -= OnFreeVariableChanged;
+                    if (marker != null)
+                    {
+                        marker.OnTextConvert -= Marker_OnTextConvert;
+                        marker.OnUserEvent -= Marker_OnUserEvent;
+                    }
 
                     // Dispose document
                     // 문서 해제
                     var doc = siriusEditorControl1.Document;
                     siriusEditorControl1.Document = null;
                     doc?.Dispose();
-
-                    // Clean up SIRIUS3 library
-                    // SIRIUS3 라이브러리 정리
-                    SpiralLab.Sirius3.Core.Cleanup();
                 }
                 catch (Exception exception)
                 {
@@ -133,12 +154,28 @@ namespace Demos
         /// <param name="e"></param>
         private void Form1_Load(object sender, EventArgs e)
         {
+            uiContext = System.Threading.SynchronizationContext.Current;
             // Create devices
             // 장치 생성
-            EditorHelper.CreateDevices(out IRtc rtc, out ILaser laser, out IDInput dInExt1, out IDInput dInLaserPort, out IDOutput dOutExt1, out IDOutput dOutExt2, out IDOutput dOutLaserPort, out IPowerMeter powerMeter, out IMarker marker);
+            if (!EditorHelper.CreateDevices(out IRtc rtc, out ILaser laser, out IDInput dInExt1, out IDInput dInLaserPort, out IDOutput dOutExt1, out IDOutput dOutExt2, out IDOutput dOutLaserPort, out IPowerMeter powerMeter, out IMarker marker))
+            {
+                initializationFailed = true;
+                System.Windows.Forms.MessageBox.Show(this, "Device or marker initialization failed. Check the configuration and log.",
+                    "Sirius3", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                Close();
+                return;
+            }
 
             var rtcMoF = rtc as IRtcMoF;
-            Debug.Assert(rtcMoF != null);
+            if (rtcMoF == null)
+            {
+                EditorHelper.DisposeUnregisteredDevices(marker, dInExt1, dInLaserPort, dOutExt1, dOutExt2, dOutLaserPort, powerMeter, laser, rtc);
+                initializationFailed = true;
+                System.Windows.Forms.MessageBox.Show(this, "The scanner does not support the required MoF interfaces.",
+                    "Sirius3", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                Close();
+                return;
+            }
             // Register MoF related event handlers
             // MoF 관련 이벤트 핸들러 등록
             rtcMoF.OnEncoderSignalError += OnEncoderSignalError;
@@ -157,7 +194,14 @@ namespace Demos
 
             // Ready marker
             // 마커 준비
-            marker.Ready(siriusEditorControl1.Document, siriusEditorControl1.View, rtc, laser, powerMeter);
+            if (!marker.Ready(siriusEditorControl1.Document, siriusEditorControl1.View, rtc, laser, powerMeter))
+            {
+                initializationFailed = true;
+                System.Windows.Forms.MessageBox.Show(this, "Device or marker initialization failed. Check the configuration and log.",
+                    "Sirius3", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                Close();
+                return;
+            }
 
             // Update serial number display
             // 일련번호 표시 업데이트
@@ -184,10 +228,7 @@ namespace Demos
                 // RTC5 specific error bits / RTC5 전용 에러 비트
             }
 
-            this.Invoke(new MethodInvoker(() =>
-            {
-                MessageBox.Show(this, $"Encoder Signal Error: {rtcMarkingInfo.ToString()}", "Error", MessageBoxButtons.OK, MessageBoxIcon.Error);                
-            }));
+            PostUpdate(() => MessageBox.Show(this, $"Encoder Signal Error: {rtcMarkingInfo.ToString()}", "Error", MessageBoxButtons.OK, MessageBoxIcon.Error));
         }
 
         /// <summary>
@@ -209,10 +250,7 @@ namespace Demos
                 // RTC5 specific range errors / RTC5 전용 범위 오류
             }
 
-            this.Invoke(new MethodInvoker(() =>
-            {
-                MessageBox.Show(this, $"Out of Virtual Image Field: {rtcMarkingInfo.ToString()}", "Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
-            }));
+            PostUpdate(() => MessageBox.Show(this, $"Out of Virtual Image Field: {rtcMarkingInfo.ToString()}", "Error", MessageBoxButtons.OK, MessageBoxIcon.Error));
         }
 
         /// <summary>
@@ -224,7 +262,9 @@ namespace Demos
         private void BtnCreateEntities_Click(object sender, EventArgs e)
         {
             var document = siriusEditorControl1.Document;
-            document.ActNew();
+            if (cleanupStarted || siriusEditorControl1.Marker?.IsBusy != false
+                || document == null || !document.ActNew())
+                return;
 
             // Create sample entities
             // 샘플 엔티티 생성
@@ -311,32 +351,61 @@ namespace Demos
         /// </summary>
         /// <param name="sender"></param>
         /// <param name="e"></param>
-        private void BtnStartStop_Click(object sender, EventArgs e)
+        private async void BtnStartStop_Click(object sender, EventArgs e)
         {
             var document = siriusEditorControl1.Document;
             var marker = siriusEditorControl1.Marker;
+            if (cleanupStarted || marker == null)
+                return;
 
-            if (marker.IsBusy)
+            try
             {
-                // Force stop marking process
-                // 가공 중이면 강제 중단
-                marker.Stop();
-                marker.Reset();
-                txtCurrentSerialNo.Enabled = true;
+                if (marker.IsBusy)
+                {
+                    // Force stop marking process
+                    // 가공 중이면 강제 중단
+                    if (await marker.Stop() && !cleanupStarted && marker == siriusEditorControl1.Marker && !marker.IsBusy)
+                        marker.Reset();
+                    if (!cleanupStarted && !marker.IsBusy)
+                        txtCurrentSerialNo.Enabled = true;
+                }
+                else
+                {
+                    if (document == null || document.IsSimulationWorking)
+                        return;
+                    // Initialize serial numbers and start marking
+                    // 일련번호 초기화 및 가공 시작
+                    if (!uint.TryParse(txtCurrentSerialNo.Text, out var serialNo) || serialNo > maxSerialNo)
+                    {
+                        MessageBox.Show(this, $"Enter a serial number from 0 to {maxSerialNo}.", "Serial number",
+                            MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                        return;
+                    }
+                    currentSerialNo = serialNo;
+                    realSerialNo = currentSerialNo;
+                    txtRealSerialNo.Text = txtCurrentSerialNo.Text;
+
+                    var page = document.Page;
+                    if (!marker.Reset() || !marker.Ready(document))
+                        return;
+                    if (cleanupStarted || Disposing || IsDisposed || marker != siriusEditorControl1.Marker || page != document.Page)
+                        return;
+
+                    txtCurrentSerialNo.Enabled = false;
+                    try
+                    {
+                        await marker.Start(page); // Start current page / 현재 페이지 시작
+                    }
+                    finally
+                    {
+                        if (!cleanupStarted && !marker.IsBusy)
+                            txtCurrentSerialNo.Enabled = true;
+                    }
+                }
             }
-            else
+            catch (Exception error)
             {
-                // Initialize serial numbers and start marking
-                // 일련번호 초기화 및 가공 시작
-                currentSerialNo = uint.Parse(txtCurrentSerialNo.Text);
-                realSerialNo = currentSerialNo;
-                txtRealSerialNo.Text = txtCurrentSerialNo.Text;
-
-                marker.Reset();
-                marker.Ready(siriusEditorControl1.Document);
-                marker.Start(document.Page); // Start current page / 현재 페이지 시작
-
-                txtCurrentSerialNo.Enabled = false;
+                Trace.WriteLine(error);
             }
         }
 
@@ -416,14 +485,7 @@ namespace Demos
         /// <param name="data"></param>
         private void OnFreeVariableChanged(IRtcFreeVariable rtcFreeVariable, uint no, uint data)
         {
-            if (txtRealSerialNo.InvokeRequired)
-            {
-                txtRealSerialNo.BeginInvoke((MethodInvoker)(() => txtRealSerialNo.Text = $"{data}"));
-            }
-            else
-            {
-                txtRealSerialNo.Text = $"{data}";
-            }
+            PostUpdate(() => txtRealSerialNo.Text = data.ToString());
         }
 
         /// <summary>
@@ -446,7 +508,7 @@ namespace Demos
             // 이후 트리거 (D.IN0) 발생시 리스트 버퍼의 데이타가 순차적으로 실행(가공)됨
             // RTC 리스트 버퍼에서 데이타가 처리되면 빈 리스트 버퍼 공간이 생길때 까지 대기하다가
             // 이후 텍스트 데이타 변경이 되는 방식이 반복됨
-            switch (currentEntity.Name)
+            switch (currentEntity?.Name)
             {
                 case "MyBarcode":
                     return $"Barcode {currentSerialNo}";
@@ -480,14 +542,7 @@ namespace Demos
             if (marker.Scanner is IRtcFreeVariable rtcFreeVariable)
                 success &= rtcFreeVariable.ListWriteVariable(0, currentSerialNo);
 
-            if (txtCurrentSerialNo.InvokeRequired)
-            {
-                txtCurrentSerialNo.BeginInvoke((MethodInvoker)(() => txtCurrentSerialNo.Text = $"{currentSerialNo}"));
-            }
-            else
-            {
-                txtCurrentSerialNo.Text = $"{currentSerialNo}";
-            }
+            PostUpdate(() => txtCurrentSerialNo.Text = currentSerialNo.ToString());
 
             return success;
         }

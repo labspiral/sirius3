@@ -1,45 +1,45 @@
 # Remote Control Protocol Manual
 
-> API reference: Sirius3 Core/UI 1.17.2 (public features)
+> API reference: Sirius3 Core/UI 1.18.0 (public features)
 
 [English](RemoteProtocolManual.md) | [한국어](RemoteProtocolManual.koKR.md) | [All guides](README.md)
 
+## 1. Choose a connection
 
-This document is a specification of the communication protocol for external devices or programs to control the system through the remote control function in the Sirius3 library.
+| Connection | Data format | Where to start |
+| --- | --- | --- |
+| MQTT 5 | One UTF-8 JSON object per message | [Direct MQTT connection and editor_remote](Remote/README.md) |
+| TCP/IP server, RS-232 or WebSocket | Delimited text commands | Sections 2–6 below |
+| HTTP MCP | Tool calls from an authenticated client | [MCP guide](MCP.md) |
 
-## 1. Basic communication.
+### Read status over MQTT 5
 
-- Protocol of support:
-  - TCP/IP Server (Default: 50001)
-  - RS-232 Serial
-  - WebSocket Server (Web Environment Standard Support)
-  - MQTT Client (IoT and Remote Distributed Control)
-  
-- Separator: | (pipe, default)
-- Terminator (Terminator): ; (SemiColon) (Default)
-- The basic response:
-  - The success: OK
-  - The failure: NG
-  
-- Caution: Every command must end with the terminator (`;`). Separate the command and parameters with the separator (`|`).
-- When using WebSocket, you can run doc\Remote_WebSocket_Demo.html in your web browser to test communication.
+Use Core/UI 1.18.0 or later for the prefix or four-topic `CreateMqtt` overload. The older 1.17.2 two-topic signature cannot be used with the [current demo helper](../demos/helper.cs). See the [migration and configuration steps](Remote/README.md). Set `PROTOCOL=MQTT` and `TOPIC_PREFIX=equipment/laser01` under `[REMOTE0]` in [config.ini](../demos/config.ini). Connect the editor and HMI to the same broker. Subscribe to `equipment/laser01/result`, `equipment/laser01/state` and `equipment/laser01/event`. Publish this request to `equipment/laser01/command` with Retain off.
 
+```json
+{"id":"q1","command":"Status"}
+```
 
-## 2. Marking and control mode.
+Match the request ID and `Snapshot` on `result`. Read the mode and status on `state`. For marking, check `success` on the `Ended` event with the original Start ID. The delimiters, terminators and `RegisterCommandHandler` examples in sections 2–6 apply only to text protocols.
 
-- Control Mode (Control Mode):
-  - Local: PC user controls directly. In the remote control command, the writing/controll behavior related command returns NG.
-  - Remote: allows remote client control. Direct manipulation on the PC is predominantly limited.
+### TCP/IP, serial and WebSocket text protocol
+
+- The TCP server example in [config.ini](../demos/config.ini) uses port `50001`.
+- Separate arguments with `|` and end each command with `;` by default.
+- The basic responses are `OK;` on success and `NG;` on failure.
+- Use the [test page](Remote_WebSocket_Demo.html) to try WebSocket commands.
+
+## 2. Control mode
+
+In Local mode the built-in commands reject marker control, recipe changes, offset updates, text updates and property writes. Read the status and control mode before requesting a change. In Remote mode these operations still depend on the marker state and command arguments.
 
 
 ## 3. Push Notification
 
-When the status of the markers is changed, it immediately sends a message from the server to the client (following is not required).
+The editor sends notifications for marking start and completion.
 
-- When marking starts: Status|Started;
-- Marking ended: Status|Ended|{Result}|{Elapsed};
-  - OK or NG
-  - {Elapsed}: takes time (second units, example: 1.234)
+- `Status|Started;` indicates that marking has started.
+- `Status|Ended|{Result}|{Elapsed};` reports `OK` or `NG` and elapsed seconds to three decimal places. If no elapsed time is available, the last field is `0`.
 
 
 ## 4. Main Command List
@@ -47,196 +47,119 @@ When the status of the markers is changed, it immediately sends a message from t
 
 ## 4.1 Mark control (Marker control)
 
-- Start marking: marker|start;
-  - Answer: OK; (which means that the work has been accepted, processing ends confirmed by automatic notification)
-- Stop marking: marker|stop;
-  - The answer is OK;
-- Reset errors: marker|reset;
-  - Reply: OK; or NG;
+- `marker|start;` defaults to Page 1. To select another page explicitly, use `marker|start|2;` with a page number from 1 to 4. Validate the integer at the sender. A nonnumeric page can fall back to Page 1.
+- `OK;` acknowledges dispatch. Check the `Status|Started;` and `Status|Ended|...;` notifications for actual progress and completion.
+- `marker|stop;` requests a stop. Wait for the marker to become idle after acknowledgement.
+- `marker|reset;` requires an idle marker. Local mode blocks these marker commands. A rejected operation can return `NG;`.
 
 ## 4.2 Control mode viewing (ControlMode)
 
-- Current control mode view: controlmode;
-  - Response: OK; followed by ControlMode|{Mode};
-  - {Mode}: Local (local control) or Remote (distance control)
+Send `controlmode;`. The direct response is `ControlMode|Local;` or `ControlMode|Remote;` without a preceding `OK;`.
   
 ## 4.3 Status view (Status)
 
-- Current status: status;
-  - Response: Status|{State};
-  - {State}: Error (Error), Busy (in action), Ready (ready), NotReady (ready)
+Send `status;` to receive `Status|{State};`. The default state values in priority order are `Error`, `Busy`, `Ready` and `NotReady`.
 
 ## 4.4 Recipe Control (Recipe)
 
-- Open recipe: recipe|{FileName or Number};
-  The recipe.|C:\Recipes\ProductA.sirius3; or recipe|10;
-  - Reply: OK; or NG;
-  - When using the number (Number), try to find and open the 'laser.sirius3' file in the 'recipe\number' directory.
-- Check the current recipe: recipe;
-  - Response: OK; followed by Recipe|{FileName};
+- To open a recipe in Remote mode while idle, send `recipe|ProductA.sirius3;` or `recipe|10;`. The editor checks the supplied file path, then a path relative to `SpiralLab.Sirius3.Config.RecipePath`. A numeric argument can resolve to `10/laser.sirius3` under that folder. The response is `OK;` or `NG;`.
+- `recipe;` returns `OK;` followed by `Recipe|{FileName};`. The MQTT `Open` command accepts only a positive recipe number.
 
 ## 4.5 Offset control (offset)
 
-Set offset arrangements (coordinates and rotating) set on the markers.
-
-- **Batch Set Set Set: `offset|{Count}|{X1}|{Y1}|{Z1}|{Angle1}|...|{Xn}|{Yn}|{Zn}|{Angle n};`
-  - `{Count}`: The total number of offset set
-  - `{X}, {Y}, {Z}, {Angle}`: Translation and rotation (Rotate Z) information.This set is repeated as much as `{Count}`.
-  - Reply: `OK;` or `NG;`
-- ** Offset viewing**: `offset;`
-  - Answer: `OK;` after `Offset|{Count}|{X1}|{Y1}|{Z1}|{Angle1}|...;`
-  - Returns the coordinate information of all offset set currently.
-- **Attention**: When you run the `offset` command, the outset layout of the markers will be re-started, so the `text` command will reset all the extension data (ExtensionData) that you have previously set up.
+- `offset|{Count}|{X1}|{Y1}|{Z1}|{Angle1}|...;` replaces the entire offset array. Supply a positive count and the same number of fields per offset. Each group starts with X, Y, Z and the Z rotation, followed by optional extension fields.
+- A successful update returns `OK;` and replaces any previous `ExtensionData`. Include it again with the new offsets or send a subsequent `text` command. An invalid update returns `NG;`.
+- `offset;` returns `OK;` followed by `Offset|{Count}|{X1}|{Y1}|{Z1}|{Angle1}|...;`. Use `text;` to read extension data.
 
 ## 4.6 Dynamic Text Data Control (Text)
 
-Set or view individual extension data (`ExtensionData`) assigned to each offset index.
-- **Attention**: If the `TextConverter` property of an entity such as text (or barcode) is set to `Offset`, this extension will automatically find and exchange the value corresponding to the entity name.
-- * * * * * * * * * * * * * * * * * * * * `offset` The command must be advanced** and offset information must be executed after defined. also offset number ( `Count` and must be the same.
-- **Settings of text data setup**: `text|{Count}|{Text1}|...|{Text n};`
-  - `{Count}`: Number of offset set (it must match `{Count}` in the previously set `offset` command)
-  - `{Text}`: Simple string or Key-Value pair (`Name|Value`).
-    - **Caution**: Only the Key|Value separator format is supported.
-  - Answer: `OK;` or `NG;` (`NG;` returns if the outset numbers disagree)
-- ** Text data viewing**: `text;`
-  - Answer: `OK;` after `Text|{Count}|{Text1}|...;`
-  - Returns the extension data of all offset set currently.
+For an entity using `TextConverters.Offset`, the current offset supplies either a single string or pairs of entity names and values. See [text conversion](TextConvert.md) for the mapping rules.
 
-*Supply for use *:
+- `text|{Count}|{Name1}|{Value1}|...;` updates extension data without moving offsets. The positive count must equal the current offset count. Use an equal number of fields per offset. The editor splits fields into equal groups and stores each group in `ExtensionData`.
+- For name-based conversion, use `Name|Value` pairs. A count mismatch or uneven grouping returns `NG;`. A successful update returns `OK;`.
+- `text;` returns `OK;` followed by `Text|{Count}|{Text1}|...;`.
 
-1. **Offset and text data individual settings**:
-   - `offset|1|10|20|0|0;`
-   - `text|1|EntityName|Hello;`
-2. ** 2 offset and each text data offset locations individually**:
-   - `offset|2|0|0|0|0|10|10|0|0;`
-   - `text|2|EntityName1|Text1|EntityName2|Text2;`
-3. * Text data viewing *:
-   - `text;`
-   - (Response: `Text|1|EntityName|Hello;`)
-   - (Response: `Text|2|EntityName1|Text1|EntityName2|Text2;`)
+1. Set one offset with `offset|1|10|20|0|0;` and assign `text|1|EntityName|Hello;`.
+2. For two offsets, send `offset|2|0|0|0|0|10|10|0|0;` followed by `text|2|EntityName|Text1|EntityName|Text2;`.
+3. After the second example, `text;` returns `OK;` followed by `Text|2|EntityName|Text1|EntityName|Text2;`.
 
 ## 4.7 Select and Deselect Entities
 
-Select the name: select|{Count}|{Name1}|{Name2},...;
-  and select.|1|Circle_1;
-  - Reply: OK; or NG;
-- Selected by: deselect
-  - The answer is OK;
-- Selected objects: select
-  - Reply: OK; then Select|{Count}|{Name1}|...;
+- `select|2|Circle_1|Rect_1;` selects two named entities and returns `OK;` or `NG;`.
+- `deselect;` clears the selection and returns `OK;`.
+- `select;` returns `OK;` followed by `Select|{Count}|{Name1}|...;`.
 
 ## 4.8 Layer, Entity, EntityPen, and LayerPen Property Control
 
-You can read or write the values of a particular property.The property name can distinguish the English vocabulary.
+Use `layer`, `entity`, `entitypen` or `layerypen` as the first token. The 1.18.0 text parser uses the spelling `layerypen` for a layer pen. Property names are case-sensitive. Writes require Remote mode.
 
-- Properties read: {target}|{name}|{propertyName};
-  The entity|Circle_1|Radius;
-  - Reply: OK; after Entity|Circle_1|Radius|{Value};
-The title: {target}|{name}|{propertyName}|{Value};
-  The entity|Circle_1|Radius|20.0;
-  by entitypen|White|Power|50.0;
-  - Reply: OK; or NG;
-- Support Properties List View: {target}|{name}|properties;
-  by entitypen|White|properties;
-  - Response: After OK;, `{propertyName}|{currentValue};` entries are sent continuously, separated by newlines.
+- Read `entity|Circle_1|Radius;` to receive `OK;` and then `Entity|Circle_1|Radius|{Value};`.
+- To write a value, add it after the property name as in `entity|Circle_1|Radius|20.0;`. Check the `OK;` or `NG;` response.
+- Send `entitypen|White|properties;` to list properties. The response begins with `OK;`, followed by newline-separated `{propertyName}|{currentValue};` entries.
 
 ## 4.9 Scanner field correction (Field correction)
 
-- 2D correction data application: fieldcorrection|{Rows}|{Cols}|{Interval}|{ErrX1}|{ErrY1}|...;
-  - Reply: OK; or NG;
-  - The scanner correction window is displayed and it will not respond until the window is closed.
+Send `fieldcorrection|{Rows}|{Cols}|{Interval}|{ErrX1}|{ErrY1}|...;` in Remote mode with the marker idle. Use odd row and column counts of at least three and supply one X/Y error pair per point from the upper left, in row order. The command opens the [2D correction dialog](Correction2dUserManual.md). Wait for it to close before expecting `OK;` or `NG;`.
 
 
 ## 5. Common Responses
 
-Command does not distinguish the speaker but the name of the object, the values act by distinguishing the speaker.
-Command for immediate success, failure or failure is OK; or NG; responding,
-Reactions containing data, such as state searches or offset searches, follow the dedicated format according to the command.
-The unmotionary results of the marking task are delivered through the automatic notification of item 3, so we do not recommend a separate polling loop.
+Command keywords are case-insensitive. Preserve the exact case of property names and the spelling of entity names. Parse complete frames using [the configured terminator](Sirius3UIConfigUserManual.md). Handle status notifications independently of command replies. Acknowledgement does not establish marking completion.
 
 
 ## 6. Developer Extension Guide
 
-Sirius3 library users use the `RegisterCommandHandler` method in IRemote instances
-You can extend your default protocol or redirect the behavior of the existing bitin command.
+Call `IRemote.RegisterCommandHandler` to add a text command or override a built-in text command.
 
 6.1 Command Handler Registration and Priority
 - Registration method: `remote.RegisterCommandHandler("command_keyword", handler_delegate);`
-- The Priority:
-  1. Registered Handlers – the first to check, and if there is, it will be ignored and run by the Biltin logic.
-  2. Built-in Commands (Built-in Commands) - Run only if there is no registered handler.
-- Keyword matching: don't distinguish the speaker.
+- Matching ignores keyword case. A registered handler takes priority and must send its own reply. A `false` return reports failure without calling the built-in handler. Use `remote.UnregisterCommandHandler("recipe")` to restore built-in processing.
+- Overrides also replace built-in checks. Validate parameters, mode and device state before any operation that changes a document or device.
 
 6.2 Code Examples (C#)
 
+The first handler validates `MyCmd|Param1|Param2;`. The second deliberately rejects both recipe lookup and changes. Register these handlers before starting the text endpoint.
+
 ```csharp
-// Example 1: completely new custom command registration ("MyCmd,Param1,Param2;")
-remote.RegisterCommandHandler("MyCmd", async (r, tokens) =>
+using UIConfig = SpiralLab.Sirius3.UI.Config;
+using SpiralLab.Sirius3.Remote;
+
+static void RegisterHandlers(IRemote remote)
 {
-    // tokens[0]: Command Keywords (“MyCmd”)
-    if (tokens.Length < 3) 
+    // Example 1
+    remote.RegisterCommandHandler("MyCmd", async (r, tokens) =>
     {
-        await r.Send($"{UI.Config.RemoteNG}{UI.Config.RemoteTerminator}");
-        return true; 
-    }
-    string p1 = tokens[1];
-    string p2 = tokens[2];
-    
-    // The user’s logic...
-    Console.WriteLine($"Custom command received: {p1}, {p2}");
-    
-    await r.Send($"{UI.Config.RemoteOk}{UI.Config.RemoteTerminator}");
-    return true; // The true return order is considered to be processed.
-});
+        bool valid = tokens.Length == 3
+            && !string.IsNullOrWhiteSpace(tokens[1])
+            && !string.IsNullOrWhiteSpace(tokens[2]);
+        string reply = valid ? UIConfig.RemoteOk : UIConfig.RemoteNG;
+        return await r.Send(reply + UIConfig.RemoteTerminator);
+    });
 
-// Example 2: Biltin Command Overlay (e.g. Pass the 'recipe' Command)
-remote.RegisterCommandHandler("recipe", async (r, tokens) =>
-{
-    if (tokens.Length < 2) return false;
-    
-    bool success = true;
-
-    // user logic.
-    var doc = Marker.Document;
-    // Use the receiptName to process the receipt file open.
-    string recipeName = tokens[1];
-    string recipePath  = Path.Combine(Config.RecipePath, recipeName);
-
-    success &= doc.ActOpen(recipePath);
-    
-    if (success)
+    // Example 2
+    remote.RegisterCommandHandler("recipe", async (r, tokens) =>
     {
-      // Processing Successful
-      await r.Send($"{UI.Config.RemoteOk}{UI.Config.RemoteTerminator}");
-    }
-    else
-    {
-      // Processing Failure
-      await r.Send($"{UI.Config.RemoteNG}{UI.Config.RemoteTerminator}");
-    }
-
-     return true; // Returns true so that the Biltin logic does not run
-});
+        return await r.Send(UIConfig.RemoteNG + UIConfig.RemoteTerminator);
+    });
+}
 ```
 
-6.3 Main Bilt In Command Communication Test Examples (Raw Protocol)
-- Change recipe: recipe|laser.sirius3;
-- Layer View / Hidden: Layer|Default|IsVisible|False;
-Change of location: entity|Circle_1|Center|10.0|20.0;
-All posts tagged: entity|Circle_1|properties;
-- Pen Power Change: entitypen|White|Power|50.0;
-1 Offset Setup: Offset|1|10|0|0|0; (Xc 10mm move)
-- 1 offset and text data settings: offset|1|0|0|0|0|Text_1|Value_1;
-- Only change the text of a specific offset: offset|0|Text_1|NewValue;
-Selection of Selection: Selection|2|Circle_1|Rect_1; (a selection of two objects)
-- Selected by: deselect
+6.3 Built-in command examples
+
+Use the built-in commands with no override installed. Try read-only queries first.
+
+- Read the recipe with `recipe;` and the current selection with `select;`.
+- Inspect a circle with `entity|Circle_1|properties;`.
+- Set one offset and its extension data with `offset|1|0|0|0|0|Text_1|Value_1;`.
+- Update that single offset’s data with `text|1|Text_1|NewValue;`.
+- Select two entities with `select|2|Circle_1|Rect_1;` and clear the selection with `deselect;`.
 
 
 ## 7. MCP and asynchronous cleanup
 
 The Remote license option also includes authenticated HTTP MCP for AI clients. MCP uses document/entity/device tools rather than the pipe-delimited commands in this manual; see [MCP](MCP.md).
 
-In 1.15.0, `IRemote` and `IMCPServer` support `IAsyncDisposable`. Await `remote.DisposeAsync()` or `server.DisposeAsync()` before disposing their assigned marker/editor. If registered on a Sirius editor, use `await editor.DisposeDevices()` instead; it owns the ordered remote/MCP and device cleanup. Keep the UI thread/Dispatcher available until it finishes. See [WinForms](WinForms.md) and [WPF](WPF.md) for closing patterns.
+`IRemote` and `IMCPServer` support `IAsyncDisposable`. Await `remote.DisposeAsync()` or `server.DisposeAsync()` before disposing their assigned marker/editor. If registered on a Sirius editor, use `await editor.DisposeDevices()` instead; it owns the ordered remote/MCP and device cleanup. Keep the UI thread/Dispatcher available until it finishes. See [WinForms](WinForms.md) and [WPF](WPF.md) for closing patterns.
 
 ---
 2026 Copyright (c) SpiralLAB. All rights reserved.

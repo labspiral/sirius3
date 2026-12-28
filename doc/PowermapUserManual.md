@@ -1,6 +1,6 @@
 # Laser Power Mapping & Compensation User Manual
 
-> API reference: Sirius3 Core/UI 1.17.2 (public features)
+> Sirius3 Core/UI 1.18.0 API reference
 
 [English](PowermapUserManual.md) | [한국어](PowermapUserManual.koKR.md) | [All guides](README.md)
 
@@ -115,6 +115,10 @@ loaded.IsLookUpEnable = true;
 Loading preserves the application's current global interpolation mode and rebuilds curves from the table using the default smallest-X selection. The application must configure its global mode independently of the `.map` file.
 
 A failed load leaves the existing table and runtime settings unchanged. Save or load only while the map is idle.
+
+### Loading a table in a demo
+
+The [shared helper](../demos/helper.cs) reads `POWERMAP_ENABLE` and `POWERMAP_FILE` from `[LASER0]` for device 0. When enabled, it resolves the file under `SpiralLab.Sirius3.Config.PowerMapPath`. If an existing file cannot be opened, device creation fails. A missing file skips loading and leaves the new map without measurements. Confirm the expected category and lookup results before using compensation. Neither a successful initialization nor the enable flag alone proves that calibration values were loaded.
 
 ## 8. 1:1 Reset and Measurement Precautions
 

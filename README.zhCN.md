@@ -66,7 +66,7 @@
    - G-code（`.gcode`、`.ngc`）：CNC 和激光加工路径。
    - CXF/LFF/FNT/DOT：SiriusText 外部字体。
 - 远程通信与动态数据
-   - 用于标记控制和数据访问的 TCP/IP、Serial（RS-232）、WebSocket 及 MQTT
+   - 通过 TCP/IP、串口（RS-232）、WebSocket 或 MQTT 5.0 控制标记器并访问数据
    - 内置 HTTP MCP 服务器，支持 AI 辅助注册编辑器、编辑文档与实体、运行模拟以及控制已注册设备
    - 面向文本和条码数据的事件、文件、偏移、链接实体及 C# 脚本转换
 - 文档、编辑器与模拟

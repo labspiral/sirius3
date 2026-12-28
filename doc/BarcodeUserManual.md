@@ -1,6 +1,6 @@
 # Barcode Entities User Manual
 
-> API reference: Sirius3 Core/UI 1.17.2 (public features)
+> Sirius3 Core/UI 1.18.0 API reference
 
 [English](BarcodeUserManual.md) | [한국어](BarcodeUserManual.koKR.md) | [All guides](README.md)
 
@@ -123,7 +123,7 @@ Dots/Lines are open point/line representations. Closed modes expose contour regi
 
 Geometry-affecting edits require Regen/ActRegen before rendering, picking or marking the new content. Encoding failures retire old cell geometry, bounds and hatch results while preserving user settings for a later valid value. Inspect the Boolean result and logs instead of relying on the previous visible code.
 
-IClippable supports the generated representation. ActClip can preserve existing hatch paths through IsIncludeHatches and adds results with Undo/Redo. A clipped portion is geometry; it is not automatically a complete decodable symbol. See [clipping](ClippingUserManual.md).
+`IDocument.ActClip` operates on the generated barcode geometry. `ClipOptions.IsIncludeHatches` retains existing active hatch paths. If a symbol spans multiple regions, regenerate it after a data change and clip it again. Check the assembled symbol, including quiet zones, with a reader. Individual pieces may be unreadable. See [clipping](ClippingUserManual.md).
 
 ## 8. Editing generated codes
 

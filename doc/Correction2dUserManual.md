@@ -1,6 +1,6 @@
 # 2D Scanner Field Correction User Manual
 
-> API reference: Sirius3 Core/UI 1.17.2 (public features)
+> Sirius3 Core/UI 1.18.0 API reference
 
 [English](Correction2dUserManual.md) | [한국어](Correction2dUserManual.koKR.md) | [All guides](README.md)
 
@@ -20,6 +20,8 @@ Use the correction file supplied for the actual head, lens and working distance.
 See [calibration overview](CalibrationUserManual.md) for the wider workflow.
 
 ## 2. Prepare and mark a measurement grid
+
+Save the current recipe first. The [2D demo](../demos/editor_fieldcorrection_2d/Form1.cs) calls `ActNew()` before building a centered 5 × 5 grid. It uses 90% of `[RTC0] FOV` from [config.ini](../demos/config.ini) and rounds each interval down to 0.001 mm. For a 100 mm field, the spacing is 22.5 mm. Verify the actual field and usable limits for your optics before marking.
 
 1. Preserve the source correction file and create a different target filename.
    Confirm the selected head and the file's KFactor before measuring.

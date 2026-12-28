@@ -351,13 +351,15 @@ namespace Demos
                 return false;
             }
 
+            documentPrepared = false;
             Document = document;
             View = view;
             Scanner = scanner;
             Rtc = (IRtc)scanner;
             Laser = laser;
             PowerMeter = powerMeter;
-            document.ActRegen();
+            if (!RegenerateDocument(document))
+                return false;
             Logger.Log(LogLevel.Debug, $"marker [{Index}]: ready with doc= {document.FileName}, view= {view?.Name}, rtc= {Rtc.Name}, laser= {laser.Name}, pm= {powerMeter?.Name}");
             return true;
         }
@@ -375,11 +377,32 @@ namespace Demos
                 return false;
             }
 
+            documentPrepared = false;
             Document = document;
-            document.ActRegen();
+            if (!RegenerateDocument(document))
+                return false;
             Logger.Log(LogLevel.Debug, $"marker [{Index}]: ready with doc= {document.FileName}");
             return true;
         }
+
+        private volatile bool documentPrepared;
+
+        private bool RegenerateDocument(IDocument document)
+        {
+            if (!document.ActRegen())
+            {
+                Logger.Log(LogLevel.Error, $"marker [{Index}]: cannot prepare document, regeneration failed");
+                return false;
+            }
+            if (!ReferenceEquals(Document, document))
+                return false;
+
+            documentPrepared = true;
+            return true;
+        }
+
+        /// <inheritdoc/>
+        protected override bool CheckReady() => documentPrepared && base.CheckReady();
 
 
         private void PreparePage(DocumentPages page)

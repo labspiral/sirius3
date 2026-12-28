@@ -1,6 +1,6 @@
 # RTC Field Correction and 3D Calibration
 
-> API reference: Sirius3 Core/UI 1.17.2 (public features)
+> Sirius3 Core/UI 1.18.0 API reference
 
 [English](CalibrationUserManual.md) | [한국어](CalibrationUserManual.koKR.md) | [All guides](README.md)
 
@@ -47,8 +47,7 @@ as an XY offset or a Z distance in mm.
 After Z=0 focus, use ABC and/or Stretch as needed. For the updated
 [five-tab workflow](Correction3dUserManual.md#6-integrated-calibration-workflow),
 see the tilt sign convention, separate file saving and controller loading.
-The [public example](../demos/editor_fieldcorrection_3d/README.md) explains
-how to select virtual devices in the shared demo configuration.
+The [public example](../demos/editor_fieldcorrection_3d/Form1.cs) reads the shared [config.ini](../demos/config.ini). Check the scanner and laser settings separately before launch. See [3D system preparation](Correction3dUserManual.md#1-prepare-the-system) for virtual device settings and the required scanner state.
 
 ## 4. Surface-specific correction and verification
 

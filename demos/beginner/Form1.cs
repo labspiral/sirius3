@@ -42,11 +42,10 @@ namespace Demos
 {
     public partial class Form1 : Form
     {
+        private bool initializationFailed;
+
         public Form1()
         {
-            // Initialize SIRIUS3 library
-            SpiralLab.Sirius3.Core.Initialize();
-
             InitializeComponent();
             this.Load += Form1_Load;
             bool closeAfterCleanup = false;
@@ -56,7 +55,7 @@ namespace Demos
                 if (closeAfterCleanup) return;
                 e.Cancel = true;
                 if (cleanupStarted) return;
-                var dlgResult = MessageBox.Show(this, $"Do you really want to terminate program ?", "WARNING", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
+                var dlgResult = initializationFailed ? DialogResult.Yes : MessageBox.Show(this, $"Do you really want to terminate program ?", "WARNING", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
                 if (dlgResult != DialogResult.Yes)
                 {
                     // is marker need to abort ?
@@ -75,9 +74,6 @@ namespace Demos
                     var doc = siriusEditorControl1.Document;
                     siriusEditorControl1.Document = null;
                     doc?.Dispose();
-
-                    // Clean up SIRIUS3 library
-                    SpiralLab.Sirius3.Core.Cleanup();
                 }
                 catch (Exception exception)
                 {
@@ -97,7 +93,13 @@ namespace Demos
             CreateDevices();
 
             // Create entities for test
-            CreateEntities();
+            if (!CreateEntities())
+            {
+                initializationFailed = true;
+                System.Windows.Forms.MessageBox.Show(this, "Could not create or prepare the example document.",
+                    "Sirius3", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                Close();
+            }
         }
 
 
@@ -189,7 +191,7 @@ namespace Demos
         /// Create entities
         /// 엔티티 생성
         /// </summary>
-        void CreateEntities()
+        bool CreateEntities()
         {
             var document = siriusEditorControl1.Document;
             //document.ActNew();
@@ -198,28 +200,32 @@ namespace Demos
             // 호 생성
             {
                 var entity = EntityFactory.CreateArc(DVec2.Zero, 1, 0, 360);
-                document.ActAdd(entity);
+                if (!document.ActAdd(entity))
+                    return false;
             }
 
             // Create Line
             // 선 생성
             {
                 var entity = EntityFactory.CreateLine(new DVec3(10, 1, 0), new DVec3(12, 10, 1));
-                document.ActAdd(entity);
+                if (!document.ActAdd(entity))
+                    return false;
             }
 
             // Create Arc
             // 호 생성
             {
                 var entity = EntityFactory.CreateArc(new DVec3(-15, 25, 0), 3, 0, 180);
-                document.ActAdd(entity);
+                if (!document.ActAdd(entity))
+                    return false;
             }
 
             // Create Rectangle
             // 사각형 생성
             {
                 var entity = EntityFactory.CreateRectangle(new DVec3(12, 8, 0), 3, 2);
-                document.ActAdd(entity);
+                if (!document.ActAdd(entity))
+                    return false;
             }
 
             // Create Polyline
@@ -236,7 +242,8 @@ namespace Demos
                     vertices.Add(new Vertex2D(x, y, b));
                 }
                 var entity = EntityFactory.CreatePolyline2D(vertices, true);
-                document.ActAdd(entity);
+                if (!document.ActAdd(entity))
+                    return false;
             }
 
             // Create Text
@@ -244,7 +251,8 @@ namespace Demos
             {
                 var entity = EntityFactory.CreateText("Arial", FontStyle.Regular, $"0123456789{Environment.NewLine}AaBbFfGgHhJj{Environment.NewLine}~!@#$%^&*()_+", 3);
                 entity.Translate(5, -30);
-                document.ActAdd(entity);
+                if (!document.ActAdd(entity))
+                    return false;
             }
 
             // Create QR Code
@@ -253,7 +261,8 @@ namespace Demos
                 var entity = EntityFactory.CreateQRCode("01234567890123456789", EntityBarcode2DBase.Barcode2DCells.Lines, 5, 5);
                 entity.CellLine.DotFactor = 5;
                 entity.Translate(10, 20);
-                document.ActAdd(entity);
+                if (!document.ActAdd(entity))
+                    return false;
             }
 
             // Create Data Matrix
@@ -265,7 +274,8 @@ namespace Demos
                 var hatch = HatchFactory.CreateLine(45, 0.02, 0.02);
                 entity.AddHatch(hatch);
                 entity.HatchMarkOption = HatchMarkOptions.HatchFirst;
-                document.ActAdd(entity);
+                if (!document.ActAdd(entity))
+                    return false;
             }
 
             // Create Spiral
@@ -273,8 +283,10 @@ namespace Demos
             {
                 var entity = EntityFactory.CreateSpiralClassic(DVec3.Zero, 10, 8, 2, 10, true);
                 entity.Translate(-20, -30);
-                document.ActAdd(entity);
+                if (!document.ActAdd(entity))
+                    return false;
             }
+            return document.ActRegen() && siriusEditorControl1.Marker.Ready(document);
         }
 
         void StartMarker()

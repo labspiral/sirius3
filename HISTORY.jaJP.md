@@ -1,5 +1,12 @@
 # Sirius3 バージョン履歴
 
+## v1.18.0 (2026.12.28)
+
+- changed) `RemoteMqtt` でコマンド・結果・状態・加工イベントにそれぞれ別のトピックを使用するように変更
+- fixed) `IDocument.ActClip` で `EntityImageText` をクリップすると結果の位置がずれることがある問題を修正
+- fixed) `MatrixStack4` のコピー時に変換順序が変わる問題を修正
+- fixed) PDFium、libpng などの依存ライブラリの脆弱性に対処
+
 ## v1.17.2 (2026.11.23)
 
 - added) ベトナム語とスペイン語のリソースを追加

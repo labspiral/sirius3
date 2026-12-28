@@ -1,6 +1,6 @@
 # Font Editor 사용 설명서
 
-> API 기준: Sirius3 Core/UI 1.17.2 (공개 기능)
+> Sirius3 Core/UI 1.18.0 API 기준
 
 [English](FontEditorUserManual.md) | [한국어](FontEditorUserManual.koKR.md) | [전체 안내서](README.koKR.md)
 
@@ -175,6 +175,8 @@ var window = new SpiralLab.Sirius3.UI.FontEditor.FontEditorForm();
 window.Show(this); // this는 소유 WinForms Form입니다.
 bool opened = await window.Editor.OpenFontAsync(@"C:\Fonts\romans.cxf");
 ```
+
+다음 작업으로 진행하기 전에 반환값을 확인합니다. `OpenFontAsync`가 실패하거나 사용자가 취소하면 현재 글꼴이 열린 상태로 유지됩니다. 경로 없이 `SaveFontAsync()`를 호출하면 현재 글꼴의 경로가 있을 때 그 경로에 저장합니다. 별도 사본을 만들려면 다른 대상 경로를 명시합니다.
 
 파일 작업은 소유 UI 스레드에서 호출합니다. 사용자 컨테이너에 직접 배치한 경우에는
 취소 가능한 종료 이벤트에서 `ConfirmCloseAsync()`를 기다리고 허용되면 컨트롤을

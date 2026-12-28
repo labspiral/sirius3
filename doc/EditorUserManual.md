@@ -1,6 +1,6 @@
 # EditorControl User Manual
 
-> API reference: Sirius3 Core/UI 1.17.2 (public features)
+> Sirius3 Core/UI 1.18.0 API reference
 
 [English](EditorUserManual.md) | [한국어](EditorUserManual.koKR.md) | [All guides](README.md)
 
@@ -126,6 +126,8 @@ keeps normal focus navigation. Focus the viewport to move entities or navigate g
 These keys follow the host's `UI.Config.Keyboard*` settings. Simulation is
 display-only. **Marker preview can move the scanner, and Marker Start can operate
 real hardware.** Check the configured devices, work area and interlocks before use.
+
+The default F5 command captures the active page before confirmation. It cancels startup if the page, document or marker changes, the marker becomes busy, or regeneration or preparation fails. `UI.Config.IsShowMessageBoxWhenMarkerStart` defaults to `true` for this shortcut. When using the [marker API](MarkerUserManual.md) directly, pass `document.Page` to `Start` to select the active page. Omitting the argument selects Page 1.
 
 ## 6. Clip, fonts and integration
 

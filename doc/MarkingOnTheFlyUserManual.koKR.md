@@ -1,6 +1,6 @@
 # SpiralLab.Sirius3 MoF (Marking on the Fly) 통합 사용자 매뉴얼
 
-> API 기준: Sirius3 Core/UI 1.17.2 (공개 기능)
+> Sirius3 Core/UI 1.18.0 API 기준
 
 [English](MarkingOnTheFlyUserManual.md) | [한국어](MarkingOnTheFlyUserManual.koKR.md) | [전체 안내서](README.koKR.md)
 
@@ -117,6 +117,14 @@ Offsets 데모는 여러 배치에서 엔코더 원점을 유지합니다. Offse
 Interrupt Handler는 Windows 스케줄링 지연이 있는 호스트 Callback입니다. 예제 Sleep을 실제 외부 작업의 완료·실패 처리로 바꿉니다. 일시 정지한 상태의 연동용이며 짧은 입력 펄스 검출용이 아닙니다. 정밀한 입력 순서는 컨트롤러 Edge 대기를 사용합니다. 현재 RTC4·4e 전용 Edge Helper는 대기 명령을 기록하지 않으므로 이 데모 흐름에는 검증한 Level 대기 조합 또는 RTC5·6을 사용합니다. [디지털 I/O](DigitalIOUserManual.koKR.md)를 참고합니다.
 
 IRtcMoF·IRtcMoFExtension·IRtcInterrupt 지원, 컨트롤러 세대, SDK·펌웨어, 활성 MoF 옵션·라이선스, 엔코더 극성·mm당 카운트·가상 필드 제한을 확인합니다. 예제의 Debug Assert는 생산 환경 검증이 아닙니다. OnEncoderSignalError·OnOutOfVirtualImageField, 중단·오류를 처리하고 종료 시 호스트 작업을 중지·해제합니다.
+
+### 시작, 중지 및 종료
+
+다섯 폼은 [공통 데모 헬퍼](../demos/helper.cs)로 시작과 중지를 처리합니다. 마커가 대기 상태일 때 샘플 엔티티를 생성합니다. 스캐너가 `IRtcMoF`를 구현하는지 확인하고 필요한 옵션과 엔코더 설정을 점검하십시오. 인터럽트 예제는 `IRtcInterrupt`도 필요합니다.
+
+시작 시 현재 페이지를 기억하고 리셋과 문서 재생성의 성공 여부를 확인한 뒤 마커를 준비하고 가공 완료를 기다립니다. 중지 시에는 중지 성공 후 같은 마커가 대기 상태일 때만 리셋을 시도합니다. 대기 명령에서 멈추면 엔코더 방향과 카운트 또는 입력 에지 설정을 먼저 확인하십시오. 중지가 실패하면 재시작 전에 상태를 점검하십시오.
+
+트리거 예제의 시작 일련번호 허용 범위는 0~100입니다. 100 다음은 1로 돌아갑니다. 현재 마커가 대기 상태가 되면 입력란이 다시 활성화됩니다. 리스트에 추가되는 일련번호가 컨트롤러의 보고값보다 앞설 수 있으므로 화면의 다음 번호를 정상 생산 수량으로 사용하지 마십시오.
 
 ---
 2026 Copyright (c) SpiralLAB. All rights reserved.

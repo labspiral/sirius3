@@ -1,10 +1,10 @@
 # Sirius3 MCP Editor Demo: AI client setup
 
-> API reference: Sirius3 Core/UI 1.17.2 (public features)
+> Sirius3 Core/UI 1.18.0 API reference
 
 [English](MCP.md) | [한국어](MCP.koKR.md) | [All guides](README.md)
 
-`editor_remote_mcp` is a public WinForms demo that connects one Sirius3 editor to an MCP-compatible AI client. It registers the devices configured in `config.ini` and starts the MCP service from its startup code and displays its status, endpoint, and access token.
+[editor_remote_mcp](../demos/editor_remote_mcp/MainForm.cs) connects a WinForms editor to an MCP client. The demo checks device creation and marker preparation before starting HTTP. If the status shows `Device initialization failed` or `Marker preparation failed`, correct the device configuration and review the [log](LogUserManual.md) before troubleshooting the client. A successful start displays the endpoint and token. [Direct MQTT](Remote/README.md) is a separate connection for JSON commands.
 
 Every supported target, including `net481`, uses authenticated Streamable HTTP. The demo reads its endpoint, access mode, and documentation root from `[MCP0]` in `config.ini`. `SIRIUS3_MCP_TOKEN` may supply a fixed token; otherwise a new token is generated for each run. HTTP listens on `http://0.0.0.0:3712/mcp` by default. Use `http://127.0.0.1:3712/mcp` from the same computer or replace the host with the server's reachable IP. STDIO is not supported.
 
@@ -37,7 +37,9 @@ ACCESS=All
 DocumentationRoot=..\..\..\doc\SCANLAB
 ```
 
-Relative `DocumentationRoot` paths are resolved from the directory containing the demo's `config.ini`; an absolute path is also accepted. If `URI` is omitted, `SIRIUS3_MCP_HTTP_ENDPOINT` can supply the endpoint.
+`DocumentationRoot` is resolved relative to the folder containing the demo's `config.ini`. An absolute path also works. If `URI` is omitted, `SIRIUS3_MCP_HTTP_ENDPOINT` can supply the endpoint. Use an absolute `http://` URI without credentials, a query or a fragment. The server validates this even when the INI parser accepts an HTTPS address.
+
+For local access only, set `URI=http://127.0.0.1:3712/mcp` explicitly. Verify the effective endpoint instead of relying on the demo's “loopback HTTP” status label. `0.0.0.0` listens on all IPv4 interfaces.
 
 `ACCESS` accepts `ReadOnly`, `DocumentControl`, `DeviceControl`, or `All`. The access mode can also be changed from the editor's MCP PropertyGrid while the server is running; the change applies to subsequent requests.
 
@@ -47,7 +49,7 @@ This guide connects the WinForms `editor_remote_mcp` demo to Claude, Codex, Gemi
 
 The WinForms demo uses Per-Monitor V2 and a 96-DPI `AutoScaleMode.Dpi` main form. Follow [WinForms](WinForms.md) for the modern .NET startup property and the separate `net481` config/manifest settings. WPF applications use the same authenticated HTTP API through the WPF `MCPFactory.CreateServer` overload; see [WPF](WPF.md).
 
-In 1.15.0, await `IMCPServer.DisposeAsync()` before releasing its editor binding. If assigned to the editor's `MCPServer` property, `await editor.DisposeDevices()` handles the registered server and remote first, then the devices. Keep the UI event loop alive until cleanup finishes. The public demo cancels the first close, awaits cleanup, then closes again; do not replace this with a blocking wait.
+Assign one owner to each server. For an editor-owned server, assign `editor.MCPServer` and await `editor.DisposeDevices()` before releasing the editor and document. The [demo](../demos/editor_remote_mcp/MainForm.cs) instead detaches its server, awaits `server.DisposeAsync()`, then awaits `editorControl.DisposeDevices()` for the remaining devices. It cancels the first close and keeps the UI event loop running until cleanup completes. Do not block the UI thread or dispose the same server through both paths.
 
 ### Reuse an HTTP endpoint after shutdown
 

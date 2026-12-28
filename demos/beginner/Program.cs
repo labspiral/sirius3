@@ -16,7 +16,16 @@ namespace Demos
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
 
-            Application.Run(new Form1());
+            SpiralLab.Sirius3.Core.Initialize();
+            try
+            {
+                using (var form = new Form1())
+                    Application.Run(form);
+            }
+            finally
+            {
+                SpiralLab.Sirius3.Core.Cleanup();
+            }
         }
     }
 }

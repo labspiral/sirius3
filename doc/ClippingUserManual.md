@@ -1,6 +1,6 @@
 # Document Clipping User Manual
 
-> API reference: Sirius3 Core/UI 1.17.2 (public features)
+> Sirius3 Core/UI 1.18.0 API reference
 
 [English](ClippingUserManual.md) | [한국어](ClippingUserManual.koKR.md) | [All guides](README.md)
 
@@ -57,13 +57,13 @@ options.IsIncludeHatches = true;
 bool success = document.ActClip(document.Selected, regions, options, isRemove: false);
 ```
 
-On success, results are document-owned and named Clip1, Clip2, etc. `isRemove: false` retains sources. The default `true` removes only sources that produced results; clipping a layer retains the layer itself and removes all of its original children. A false return indicates invalid input, failed calculation or no retained results; failed calculation leaves sources unchanged. Keep source geometry, ownership and the active target unchanged during this synchronous operation.
+On success the document owns and selects the result groups. The number in `Clip1`, `Clip2` and so on is the one-based input region index. Empty regions create no group, so the numbers can skip. Each call accepts up to 10,000 regions and 100,000 returned entities. Stop simulation and select a valid destination layer before calling. `isRemove: false` retains sources. The default `true` removes only sources that produced results; clipping a layer retains the layer itself and removes all of its original children. A false return indicates invalid input, failed calculation or no retained results; failed calculation leaves sources unchanged. Keep source geometry, ownership and the active target unchanged during this synchronous operation.
 
-Calling `IClippable.Clip` directly leaves the source unchanged and returns caller-owned entities. Adopt or dispose every result. Use `ActClip` for document editing and Undo/Redo instead of the deprecated `ClipHelper` API.
+Calling `IClippable.Clip` directly leaves the source unchanged and returns caller-owned entities. Adopt or dispose every result. For document edits, use `IDocument.ActClip`. The [editor_clip demo](../demos/editor_clip/Form1.cs) opens `ClippingForm` with the selected sources and view. Applying the dialog uses the same document action.
 
 ## 4. Editor workflow
 
-Select the explained object or layer in the editor/TreeView, then open clipping. Set the grid's area size and overlap, preview the regions, choose the geometry and hatch options, and decide whether to retain the source. Apply once and inspect resulting groups, boundaries and hatch paths before preparing a marking job. Selecting a layer does not remove its page identity. Grid overlap stays inside the selected outer bounds; a one-cell grid has no effective overlap. The WPF dialog exposes the same grid and clipping options as WinForms.
+Select the source entities or a single layer in the editor/TreeView, then open clipping. Set the grid's area size and overlap, preview the regions, choose the geometry and hatch options, and decide whether to retain the source. Apply once and inspect resulting groups, boundaries and hatch paths before preparing a marking job. Selecting a layer does not remove its page identity. Grid overlap stays inside the selected outer bounds; a one-cell grid has no effective overlap. The WPF dialog exposes the same grid and clipping options as WinForms.
 
 Related guides: [documents](DocumentUserManual.md), [entities](EntityUserManual.md), [WinForms](WinForms.md), [WPF](WPF.md).
 
@@ -72,6 +72,8 @@ Related guides: [documents](DocumentUserManual.md), [entities](EntityUserManual.
 See [Offset coordinates and data parsing](OffsetUserManual.md), [text](TextUserManual.md), [barcodes](BarcodeUserManual.md), [hatching](HatchUserManual.md) and [complete EntityFactory](EntityUserManual.md).
 
 ## Check image regions
+
+For `EntityImageText`, 1.18.0 uses the generated text raster and its placement to create an independent `EntityImage`. You can compare the source and clipped samples with `isRemove: false`. Later text edits require a new clip.
 
 Regions wholly outside an image produce no result; source removal applies only
 to contributing sources. Partial raster clips preserve pixel placement and create

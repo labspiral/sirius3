@@ -1,6 +1,6 @@
 # SiriusEditorControl User Manual
 
-> API reference: Sirius3 Core/UI 1.17.2 (public features)
+> Sirius3 Core/UI 1.18.0 API reference
 
 [English](SiriusEditorUserManual.md) | [한국어](SiriusEditorUserManual.koKR.md) | [All guides](README.md)
 
@@ -10,7 +10,7 @@
 
 ## 2. Page Tab
 
-Page 1 to 4 separates different drawings or processes.When you change the active Page, the default objects of Editor, TreeView and Marker are changed together.F5 can actually run the current Page.
+Pages 1–4 can hold separate drawings or processing steps. Selecting a page updates the editor and TreeView. The default F5 shortcut can start physical marking on the active page. When invoking `IMarker.Start` from code, pass `document.Page` explicitly to follow that selection. Omitting the argument selects `DocumentPages.Page1`. See [Marker](MarkerUserManual.md).
 
 ## 3. Block Tab
 
@@ -42,7 +42,7 @@ Goal Page/Layer/Offset, Repeat Order, Preview, Start, Stop, Reset and Progress s
 
 ## 10. Device Registration
 
-`RegisterDevices` connects Scanner, Laser, PowerMeter, Extension/LASER-port DInput·DOutput, Marker and Remote. The demo read `config*.ini` to create and register the device as Factory and then check Marker Ready.
+The [demo helper](../demos/helper.cs) reads `config.ini` and initializes the scanner, laser, optional power meter, I/O and marker. If `CreateDevices` returns `false`, it has released the devices it created and cleared the outputs. Stop startup. After registration check `marker.Ready(editor.Document, editor.View, rtc, laser, powerMeter)` before starting any [remote connection](RemoteProtocolManual.md) or [MCP server](MCP.md). `RegisterDevices` accepts an optional remote and MCP server, and returns `void`.
 
 Before releasing the editor or document, await `editor.DisposeDevices()` on the owning UI thread. In 1.15.0 this returns `Task` and awaits the registered MCP server and remote before releasing devices. A separately owned server requires `await server.DisposeAsync()` first. Dispose owned controls/documents once, then call `Core.Cleanup()` from the application lifetime owner.
 

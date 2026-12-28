@@ -36,6 +36,8 @@ namespace Demos
     /// </summary>
     public partial class Form1 : Form
     {
+        private bool initializationFailed;
+
 
         const int editorCount = 2;
         SiriusEditorControl[] EditorControls = new SiriusEditorControl[editorCount];
@@ -59,7 +61,7 @@ namespace Demos
                 if (closeAfterCleanup) return;
                 e.Cancel = true;
                 if (cleanupStarted) return;
-                var dlgResult = System.Windows.Forms.MessageBox.Show(this, $"Do you really want to terminate program ?", "WARNING", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
+                var dlgResult = initializationFailed ? DialogResult.Yes : System.Windows.Forms.MessageBox.Show(this, $"Do you really want to terminate program ?", "WARNING", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
                 if (dlgResult != DialogResult.Yes)
                 {
                     e.Cancel = true;
@@ -71,13 +73,21 @@ namespace Demos
                 {
                     // Dispose instances
                     // 인스턴스 해제
-                    for (int i = 0; i < editorCount; i++)
-                        try { await EditorControls[i].DisposeDevices(); }
-                        catch (Exception deviceException) { System.Diagnostics.Trace.WriteLine(deviceException); }
-
-                    // Clean up SIRIUS3 library
-                    // SIRIUS3 라이브러리 정리
-                    SpiralLab.Sirius3.Core.Cleanup();
+                    var documents = new System.Collections.Generic.HashSet<SpiralLab.Sirius3.Document.IDocument>();
+                    foreach (var editor in EditorControls)
+                    {
+                        if (editor.Document != null)
+                            documents.Add(editor.Document);
+                        try { await editor.DisposeDevices(); }
+                        catch (Exception error) { System.Diagnostics.Trace.WriteLine(error); }
+                        try { editor.Dispose(); }
+                        catch (Exception error) { System.Diagnostics.Trace.WriteLine(error); }
+                    }
+                    foreach (var document in documents)
+                    {
+                        try { document.Dispose(); }
+                        catch (Exception error) { System.Diagnostics.Trace.WriteLine(error); }
+                    }
                 }
                 catch (Exception exception)
                 {
@@ -107,11 +117,25 @@ namespace Demos
             {
                 // Create devices
                 // 장치 생성
-                EditorHelper.CreateDevices(out IRtc rtc, out ILaser laser, out IDInput dInExt1, out IDInput dInLaserPort, out IDOutput dOutExt1, out IDOutput dOutExt2, out IDOutput dOutLaserPort, out IPowerMeter powerMeter, out IMarker marker, i);
+                if (!EditorHelper.CreateDevices(out IRtc rtc, out ILaser laser, out IDInput dInExt1, out IDInput dInLaserPort, out IDOutput dOutExt1, out IDOutput dOutExt2, out IDOutput dOutLaserPort, out IPowerMeter powerMeter, out IMarker marker, i))
+                {
+                    initializationFailed = true;
+                    System.Windows.Forms.MessageBox.Show(this, "Device or marker initialization failed. Check the configuration and log.",
+                        "Sirius3", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                    Close();
+                    return;
+                }
 
                 EditorControls[i].RegisterDevices(rtc, laser, powerMeter, dInExt1, dInLaserPort, dOutExt1, dOutExt2, dOutLaserPort, marker);
 
-                marker.Ready(EditorControls[i].Document, EditorControls[i].View, rtc, laser, powerMeter);
+                if (!marker.Ready(EditorControls[i].Document, EditorControls[i].View, rtc, laser, powerMeter))
+                {
+                    initializationFailed = true;
+                    System.Windows.Forms.MessageBox.Show(this, "Device or marker initialization failed. Check the configuration and log.",
+                        "Sirius3", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                    Close();
+                    return;
+                }
             }
         }
     }

@@ -1,6 +1,6 @@
 # 바코드 개체 사용자 매뉴얼
 
-> API 기준: Sirius3 Core/UI 1.17.2 (공개 기능)
+> Sirius3 Core/UI 1.18.0 API 기준
 
 [English](BarcodeUserManual.md) | [한국어](BarcodeUserManual.koKR.md) | [전체 안내서](README.koKR.md)
 
@@ -123,7 +123,7 @@ Dots·Lines는 열린 점·선 표현입니다. 지원하는 닫힌 모드는 �
 
 형상 설정 변경 후 Regen·ActRegen을 수행하고 새 내용을 표시·선택·가공합니다. 인코딩 실패 시 이전 셀 형상, bounds와 해치 결과를 폐기하고 사용자 설정은 이후 유효한 값에 사용하도록 유지합니다. 이전 표시만으로 판단하지 말고 Boolean 결과·로그를 확인합니다.
 
-IClippable은 생성 표현을 지원합니다. ActClip의 IsIncludeHatches로 기존 해치 경로를 유지하고 Undo/Redo로 결과를 추가할 수 있습니다. 잘린 일부는 형상이며 자동으로 판독 가능한 완전한 심벌이 되는 것은 아닙니다. [클리핑](ClippingUserManual.koKR.md)을 참고합니다.
+`IDocument.ActClip`은 생성된 바코드 형상을 자릅니다. `ClipOptions.IsIncludeHatches`로 기존 활성 해치 경로를 유지할 수 있습니다. 여러 영역에 걸친 심벌의 데이터가 바뀌면 형상을 재생성하고 다시 클리핑합니다. 개별 조각만으로는 판독이 어려울 수 있으므로 여백을 포함해 조립된 심벌 전체를 리더기로 확인합니다. [클리핑](ClippingUserManual.koKR.md)을 참고합니다.
 
 ## 8. 생성한 바코드 편집
 

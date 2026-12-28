@@ -1,76 +1,44 @@
 # Laser Power Control & RTC Integration User Manual
 
-> API reference: Sirius3 Core/UI 1.17.2 (public features)
+> Sirius3 Core/UI 1.18.0 API reference
 
 [English](LaserVirtualUserManual.md) | [한국어](LaserVirtualUserManual.koKR.md) | [All guides](README.md)
 
+## 1. What LaserVirtual controls
 
-## 1. Overview
+`LaserVirtual` implements laser functions through the assigned scanner. **A virtual laser bound to a physical RTC can change real outputs.** For software-only testing verify that the scanner itself is virtual. `Initialize()` sets the adapter's state. It cannot check wiring, optical power or the laser's response.
 
-This guide describes the `LaserVirtual` virtual laser-control implementation. Use it as a reference when deriving a custom laser object for a specific laser-source vendor.
-The Sirius3 laser control system uses the hardware resources of the RTC controller to control the laser source output in a variety of ways.
-Specifically, if combined with the 'List' command, the scanner's movement and super precision power modification synchronized to 10μs units are possible.
+## 2. Demo configuration
 
-## 2. Power Control Methods
+The [shared helper](../demos/helper.cs) reads [config.ini](../demos/config.ini). In `[LASER0]`, set `TYPE = Virtual` and verify the following keys before launching the editor.
 
-Depending on the interface specifications of the laser source, select and set one of the methods below.
+| Key | Meaning |
+|---|---|
+| `MAXPOWER` | Rated maximum power in W. Use the correct positive rating for the source. |
+| `DEFAULT_POWER` | Initial power request in W, applied through `CtlPower` during device creation. If omitted the helper uses 5% of the rated power. |
+| `POWERCONTROL` | Method from the table below. |
+| `POWERCONTROL_DELAY` | Settling delay in ms. |
+| `POWERMAP_ENABLE`, `POWERMAP_FILE` | Optional [power map](PowermapUserManual.md). Verify calibration and category before relying on compensation. |
 
-1) Frequency variation (Frequency variation)
-   - Principle: Input power (W) proportionally varies the laser output frequency (Hz).
-   - Goal: CO2 or specific DPSS laser that linearly changes energy depending on frequency.
-   - Hardware: RTC LASER1/2 port frequency signal.
+| Method | Range keys | Effect |
+|---|---|---|
+| `Analog1`, `Analog2` | `POWERCONTROL_VOLTAGE_MIN`, `POWERCONTROL_VOLTAGE_MAX` | Maps the request to the selected analog port in V. |
+| `Frequency` | `POWERCONTROL_FREQUENCY_MIN`, `POWERCONTROL_FREQUENCY_MAX` | Changes frequency in Hz while retaining pulse width. |
+| `DutyCycle` | `POWERCONTROL_DUTYCYCLE_MIN`, `POWERCONTROL_DUTYCYCLE_MAX` | Changes duty percentage by adjusting pulse width at the current frequency. |
+| `DigitalBits8`, `DigitalBits16` | `POWERCONTROL_DO8_MIN` / `POWERCONTROL_DO8_MAX` or `POWERCONTROL_DO16_MIN` / `POWERCONTROL_DO16_MAX` | Maps the request to an 8-bit or 16-bit digital value. |
+| `Unknown` | None | No power output method is selected. A successful call does not confirm emission. |
 
-2) Duty Cycle (Pulse Breadth Modification)
-   - Principle: The frequency is fixed, and the pulse’s ON/OFF ratio (Duty %) is regulated to control the average output.
-   - The most laser sources using the PWM control method.
-   - Hardware: RTC LASER1/2 port’s Pulse Width signal.
+The adapter also supports `PowerControlMethods.Rs232` through a compatible `IRtcSerialComm` and `Rs232StringFormat`. Configure this path in application code. The shared demo switch above does not select it. Review [serial communication](SerialCommUserManual.md).
 
-3) Analog (analog tension)
-   - Principle: Accept the voltage between 0 and 10V to the laser source to control the power.
-   - Hardware: RTC ANALOG OUT 1 or 2 ports (12-bit disorder).
+## 3. Immediate and list control
 
-4) Digital Bits (Digital Bits)
-   - Principles: Send 8 bit (0 to 255) or 16 bit (0 to 65535) digital values directly.
-   - Hardware: RTC EXTENSION 1 (16-bit) or 2 (8-bit) ports.
+`CtlPower(targetWatt, category)` requests immediate control. `ListPower(targetWatt, category)` records a change in the active list. When a map and category are supplied, the adapter looks up compensated power. A failed lookup prevents the command. The adapter converts watts to a percentage of `MaxPowerWatt` and clamps that percentage to 0–100 before applying the selected range.
 
-5) RS-232 (Serial Communication)
-   - Principle: RTC transmits a string of a specific format (e.g. "P50.0") through the built-in serial port.
-   - Characteristics: The list command (`ListSerialWrite`) allows real-time transmission during processing.
+For supported list methods, the command is followed by a wait based on `PowerControlDelayTime`. Repeated requests for the same category with a power difference below 0.001 W can skip the command and its wait. Keep explicit process delays independent of repeated power calls. Check return values and stop building a failed list.
 
-## 3. ListPower and RTC Control Processing (Real-time Processing)
+## 4. Before operation
 
-When the `ListPower(targetWatt, category)` function is called, the software creates the RTC command through the following processes internally.
-
-Step 1: Power Mapping Lookup
-- If `category` is specified, look at the power maping table in that category to calculate the `compensatedWatt` with nonlinear adjustment.
-
-Step 2: Percentage Calculation
-- `compensatedWatt / MaxPowerWatt * 100` produces control ratio between 0 and 100%.
-
-Step 3: RTC hardware command maping
-Depending on the chosen control method, the following command is recorded in the RTC list buffer.
-- Frequency: `rtc.ListFrequency(newFreq, pulseWidth)`
-- Duty Cycle: `rtc.ListFrequency(freq, newPulseWidth)`
-- Analog: 
-  - RTC5: `rtcIO.ListWriteData(ExtAO1/2, voltage)`
-  - RTC6: `rtc6.ListLaserPower(ExtAO1/2, voltage)` -> Optimized Power Only Use Command
-- Digital Bits: `rtcIO.ListWriteData(ExtDO8/16, bits)`
-- RS-232: `rtcSerialComm.ListSerialWrite(formattedString)`
-
-Step 4: Stabilization Wait (Settling Delay)
-- Immediately after the power change, the `rtc.ListWait` command is added as much as `PowerControlDelayTime`, which ensures the laser source the time to physically change the output.
-
-## 4. Key Advantages
-
-- Changes without delay: Changes in power within the processing list, reflect immediate output, regardless of the performance of the PC, according to the hardware timing (10μs).
-- Optimized Communications: If the same power value is directed consistently, it automatically eliminates unnecessary RTC command generation to efficiently use list memory.
-- Guide Control: The `CtlGuide` feature allows you to integrate the Pre-Processed Guide Laser (Red Pointer) signal.
-
-## 5. Cautions
-
-- MaxPowerWatt settings: This value must match the maximum output of the real laser source, and the accurate W unit control is possible.
-- Hardware Port Confirmation: When using Analog or DigitalBits, make sure the actual port number (`AnalogPortNo`, `DigitalBitsPortNo`) is correct.
-- Serial communication restrictions: The RS-232 method is a slow transmission rate compared to other methods, so very short lineary processing can result in delays.
+Check port assignments and leave channels used by other devices, such as AOMs, free. Validate the power curve, settling time, standby and guide behavior on the installed system. See [custom laser integration](LaserUsermanual.md) for ownership and initialization.
 
 ---
 2026 Copyright (c) SpiralLAB. All rights reserved.

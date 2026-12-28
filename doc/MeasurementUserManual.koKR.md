@@ -1,108 +1,46 @@
 # [사용자 메뉴얼] RTC 실시간 계측 및 데이터 분석 (Measurement & Plot)
 
-> API 기준: Sirius3 Core/UI 1.17.2 (공개 기능)
+> Sirius3 Core/UI 1.18.0 API 기준
 
 [English](MeasurementUserManual.md) | [한국어](MeasurementUserManual.koKR.md) | [전체 안내서](README.koKR.md)
 
+## 1. 계측 채널 선택
 
-## 1. 개요
+작업 중 필요한 구간의 컨트롤러 신호를 기록합니다. `SampleX`, `SampleY`, `SampleZ`는 지령 위치입니다. 추종 오차를 확인하려면 지원되는 `StatusAX`, `StatusAY` 등의 피드백과 비교하십시오. `LaserOn`은 제어 신호입니다. 실제 광출력은 별도로 측정해야 합니다.
 
-  RTC 컨트롤러(RTC4, 5, 6)는 스캐너의 움직임과 동기화하여 내부 신호(위치, 레이저 상태, 에러 등)를 실시간으로 기록할 수
-  있는 내부 계측 버퍼(Internal Measurement Buffer) 기능을 제공합니다. 이 기능은 초정밀 가공 시의 트래킹 에러 분석, 가공
-  품질 검증(QA), 디버깅 등에 필수적입니다.
+| 컨트롤러 | 동시 계측 채널 수 | Sky Writing |
+|---|---:|---|
+| [RTC4](Rtc4UserManual.koKR.md) | 2 | 미지원 |
+| [RTC5](Rtc5UserManual.koKR.md) | 4 | 모드 1~3 |
+| [RTC6](Rtc6UserManual.koKR.md) | 8 | 호환 소프트웨어와 펌웨어에서 모드 1~4 |
 
+`MeasurementChannels`에는 보정 좌표, 속도, 엔코더 카운트, 아날로그·디지털 출력 등도 있습니다. 컨트롤러와 스캔헤드가 지원하는 신호를 확인하십시오. 계측 채널 수나 샘플링 주파수를 늘리면 한정된 버퍼에 저장할 수 있는 시간이 줄어듭니다.
 
-## 2. 계측 채널 (Measurement Channels)
+## 2. 계측 기록
 
-  MeasurementChannels 열거형을 통해 기록할 신호를 선택할 수 있습니다. 
-  각 채널은 원시 데이터(Raw)와 가독성 있는 단위(Human-readable)를 가집니다.
+`IRtcMeasurement`를 사용할 때는 계측 대상 명령 앞에 `ListMeasurementBegin(frequency, channels)`를, 뒤에 `ListMeasurementEnd()`를 넣습니다. 주파수 단위는 Hz입니다. 샘플링 간격 10 µs는 100 kHz에 해당합니다. 각 반환값을 확인하고 작성에 실패한 리스트는 폐기하십시오. 실행이 성공적으로 끝난 뒤 결과를 읽습니다.
 
-   - 주요 채널:
-       - LaserOn: 레이저 출력 신호 상태 (0 또는 1)
-       - SampleX, SampleY, SampleZ: 스캐너의 지령 좌표 (mm)
-       - StatusAX, StatusAY: 스캐너 미러의 실제 피드백 위치 (iDRIVE 사용 시, mm)
-       - SampleAX_Corr, SampleAY_Corr: 보정(Correction)이 적용된 출력 좌표
-       - MarkSpeed: 현재 가공 속도 (mm/s)
-       - Enc0Counter, Enc1Counter: MoF(Marking on the Fly) 사용 시 엔코더 카운트 값
-       - ExtAO1, ExtAO2 / ExtDO: 아날로그/디지털 출력 상태
+`MarkerRtc`를 사용할 때는 도형 앞뒤에 `EntityMeasurementBegin`과 `EntityMeasurementEnd`를 추가합니다. 마커가 계측 결과를 `SpiralLab.Sirius3.Config.MeasurementPath` 아래에 저장합니다. `IsMeasurementPlot`은 자동 그래프 표시를 제어합니다. 그래프 유형은 UI 설정의 `MeasurementPlotMode`에서 선택합니다. 그래프 표시 여부와 별도로 [마커 작업 결과](MarkerUserManual.koKR.md)를 확인하십시오.
 
-## 3. 리스트 명령 (IRtcMeasurement)
+## 3. 저장과 그래프 표시
 
-  가공 리스트 내에서 특정 구간의 데이터를 계측하도록 명령합니다.
+`RtcMeasurementHelper.Save`는 시간과 채널 값을 텍스트 파일로 저장합니다. 기본값은 물리 단위로 환산한 값입니다. 원시 데이터가 필요하면 `isRawData: true`를 사용합니다. `TimeChart`는 시간에 따른 채널 값을 표시합니다. `PositionChart`는 XY 궤적을 그리며 `SampleX`, `SampleY`, `LaserOn` 세 채널이 모두 필요합니다. RTC4에서는 한 번에 이 조합을 기록할 수 없습니다.
 
-  ListMeasurementBegin(frequency, channels)
-   - 설명: 계측을 시작합니다.
-   - 매개변수:
-       - frequency: 샘플링 주파수 (Hz). 최대 100kHz (10µs 분해능).
-       - channels: 기록할 채널 배열. (RTC4: 최대 2개, RTC5: 4개, RTC6: 8개)
+```csharp
+// rtcMeasurement is the initialized IRtcMeasurement used for the completed job.
+bool ShowPositionPlot(IRtcMeasurement rtcMeasurement, string fileName)
+{
+    if (!RtcMeasurementHelper.Save(fileName, rtcMeasurement))
+        return false;
 
-  ListMeasurementEnd()
-   - 설명: 계측을 종료합니다.
+    return RtcMeasurementHelper.Plot(fileName, PlotModes.PositionChart, "Laser path");
+}
+```
 
+화면에 그래프를 직접 배치하는 경우 `RtcMeasurementHelper.TryCreatePlotModel(fileName, plotMode, title, out var model, out var error)`를 호출하고 실패 시 반환된 오류를 표시하십시오.
 
-## 4. 데이터 저장 및 시각화 (RtcMeasurementHelper)
+## 4. Sky Writing과 Wobbel 비교
 
-  기록된 데이터를 파일로 저장하거나 그래프로 출력합니다.
+[editor_measurement_skywriting_wobbel](../demos/editor_measurement_skywriting_wobbel/Form1.cs)은 `LaserOn`, `SampleX`, `SampleY`, `SampleZ`를 10 kHz로 기록합니다. 지원되는 버튼을 누르면 현재 도면을 사각형과 원으로 교체하고 펜을 설정한 뒤 현재 페이지의 가공을 요청합니다. 버튼을 누르기 전에 기존 작업을 저장하십시오.
 
-  데이터 저장 (Save)
-   - RtcMeasurementHelper.Save(fileName, rtcMeasurement)
-   - 기록된 데이터를 .txt 파일로 저장합니다. 시간(Time)과 각 채널의 물리적 단위(mm, V 등)로 변환된 값이 기록됩니다.
-
-  그래프 플롯 (Plot)
-   - RtcMeasurementHelper.Plot(fileName, plotMode, title)
-   - 플롯 모드 (PlotModes):
-       1. TimeChart (0): X축은 시간, Y축은 선택한 채널들의 값입니다. 신호의 변화를 시계열로 분석할 때 사용합니다.
-       2. PositionChart (1): X축은 SampleX, Y축은 SampleY를 사용하여 레이저 가공 경로를 그립니다. LaserOn 신호를
-          참조하여 레이저가 켜진 구간(검은색)과 꺼진 구간(회색 점선)을 구분하여 표시합니다.
-
-
-## 5. MarkerRtc에서의 자동 처리
-
-  MarkerRtc 클래스는 가공 완료 후 자동으로 계측 데이터를 처리하는 기능을 내장하고 있습니다.
-
-  IsMeasurementPlot 속성
-   - 설명: 가공이 끝난 후 계측 데이터를 자동으로 그래프로 출력할지 여부를 결정합니다.
-   - 동작 방식 (Plot = true 일 때):
-       1. 가공 리스트 내에 EntityMeasurementBegin과 EntityMeasurementEnd가 포함되어 있어야 합니다.
-       2. 가공이 완료(NotifyEnded)되면 MarkerRtc 내부의 sessionQueue에 저장된 계측 세션들을 확인합니다.
-       3. NotifyPlot() 메서드가 호출되면서 저장된 모든 세션에 대해 자동으로 Plot() 창이 팝업됩니다.
-
-
-## 6. 예제 코드 (C#)
-
-
-  기본 리스트 계측 방법
-
-    1 var rtcMeasurement = rtc as IRtcMeasurement;
-    2 var channels = new[] { MeasurementChannels.SampleX, MeasurementChannels.SampleY, MeasurementChannels.LaserOn };
-    3
-    4 rtc.ListBegin();
-    5 rtcMeasurement.ListMeasurementBegin(10000, channels); // 10kHz 샘플링 시작
-    6
-    7 // 가공 엔티티들...
-    8 rtc.ListJumpTo(new DVec2(0, 0));
-    9 rtc.ListMarkTo(new DVec2(10, 10));
-   10
-   11 rtcMeasurement.ListMeasurementEnd(); // 계측 종료
-   12 rtc.ListEnd();
-   13 rtc.ListExecute(true);
-   14
-   15 // 결과 저장 및 그래프 출력
-   16 string filePath = "measurement_result.txt";
-   17 RtcMeasurementHelper.Save(filePath, rtcMeasurement);
-   18 RtcMeasurementHelper.Plot(filePath, PlotModes.PositionChart, "Laser Path Analysis");
-
-  MarkerRtc 활용 시 (UI 환경)
-
-   1 // MarkerRtc 설정
-   2 markerRtc.IsMeasurementPlot = true; // 가공 완료 후 자동 그래프 출력 활성화
-   3
-   4 // 가공 시작 (내부적으로 LayerWork 수행 후 NotifyPlot 호출됨)
-   5 await markerRtc.StartAsync();
-
-
-## 7. 주의 사항
-
-   - 샘플링 주파수: 너무 높은 주파수(100kHz)로 장시간 계측 시 RTC 내부 버퍼 크기 제한을 초과할 수 있습니다. 가공 시간에 맞춰 적절한 주파수를 설정하십시오.
-   - PositionChart 필수 채널: PositionChart 모드를 사용하려면 계측 채널에 반드시 SampleX, SampleY, LaserOn이 포함되어 있어야 합니다.
-   - iDRIVE 온도: CtlGetTemperatureStateValues를 통해 실시간으로 스캐너의 갈바노 및 서보 보드 온도를 확인할 수 있습니다. (iDRIVE 스캐너 전용)
+데모는 스캐너 기능을 확인하며 RTC4에서는 8개 버튼 모두 실행을 거부합니다. 실장비에서 모드 4를 사용하려면 RTC6가 필요합니다. 가상 실행은 소프트웨어 흐름만 확인합니다. 문서 생성, 엔티티 추가, 펜 검색, 문서 재생성 또는 마커 준비가 실패하면 가공을 시작하지 않습니다. 로그에서 원인을 확인하고 해결한 뒤 다시 시도하십시오.

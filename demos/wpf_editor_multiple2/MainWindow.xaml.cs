@@ -39,7 +39,7 @@ namespace Demos
 
                 for (var index = 0; index < DeviceCount; index++)
                 {
-                    EditorHelper.CreateDevices(
+                    if (!EditorHelper.CreateDevices(
                         out IRtc rtc,
                         out ILaser laser,
                         out IDInput diExt1,
@@ -49,7 +49,8 @@ namespace Demos
                         out IDOutput doLaserPort,
                         out IPowerMeter powerMeter,
                         out IMarker marker,
-                        index);
+                        index))
+                        throw new InvalidOperationException("Device initialization failed. Check the configuration and log.");
 
                     multiEditor.RegisterDevices(
                         index,
@@ -57,6 +58,8 @@ namespace Demos
                         diExt1, diLaserPort,
                         doExt1, doExt2, doLaserPort,
                         marker);
+                    if (!marker.Ready(multiEditor.Document, multiEditor.View, rtc, laser, powerMeter))
+                        throw new InvalidOperationException("Marker initialization failed. Check the configuration and log.");
                 }
 
                 if (!multiEditor.SwitchDevices(0))

@@ -1,6 +1,6 @@
 # SiriusEditorControl User Manual
 
-> API 기준: Sirius3 Core/UI 1.17.2 (공개 기능)
+> Sirius3 Core/UI 1.18.0 API 기준
 
 [English](SiriusEditorUserManual.md) | [한국어](SiriusEditorUserManual.koKR.md) | [전체 안내서](README.koKR.md)
 
@@ -10,7 +10,7 @@
 
 ## 2. Page 탭
 
-Page 1~4는 서로 다른 도면 또는 공정을 분리합니다. 활성 Page를 바꾸면 Editor, TreeView와 Marker의 기본 대상이 함께 바뀝니다. F5는 현재 Page를 실제로 실행할 수 있습니다.
+Page 1~4에 서로 다른 도면이나 공정을 배치할 수 있습니다. 페이지를 선택하면 편집 화면과 TreeView가 갱신됩니다. 기본 단축키 F5는 활성 페이지의 실제 가공을 시작할 수 있습니다. 코드에서 `IMarker.Start`를 호출해 같은 페이지를 가공하려면 `document.Page`를 명시합니다. 인수를 생략하면 `DocumentPages.Page1`이 선택됩니다. [마커](MarkerUserManual.koKR.md)를 참고하십시오.
 
 ## 3. Block 탭
 
@@ -42,7 +42,7 @@ Laser Ready, 최대 출력, Power Control 방식과 제조사별 설정을 확�
 
 ## 10. 장치 등록
 
-`RegisterDevices`로 Scanner, Laser, PowerMeter, Extension/LASER-port DInput·DOutput, Marker와 Remote를 연결합니다. 데모는 `config*.ini`를 읽어 Factory로 장치를 만들고 등록한 뒤 Marker Ready를 확인합니다.
+[데모 헬퍼](../demos/helper.cs)는 `config.ini`를 읽어 스캐너, 레이저, 선택형 파워 미터, I/O와 마커를 초기화합니다. `CreateDevices`가 `false`를 반환하면 헬퍼가 생성한 장치를 해제하고 출력값을 비운 상태이므로 시작 절차를 중단합니다. `RegisterDevices`는 선택적으로 Remote와 MCP 서버를 받을 수 있으며 반환 형식은 `void`입니다. 등록 후 `marker.Ready(editor.Document, editor.View, rtc, laser, powerMeter)`의 결과를 확인한 다음 [원격 연결](RemoteProtocolManual.koKR.md)이나 [MCP 서버](MCP.koKR.md)를 시작합니다.
 
 편집기나 Document를 해제하기 전에 소유 UI 스레드에서 `await editor.DisposeDevices()`를 호출합니다. 1.15.0에서는 `Task`를 반환하며 등록된 MCP 서버와 Remote를 먼저 비동기로 해제한 뒤 장치를 정리합니다. 별도 소유 서버는 먼저 `await server.DisposeAsync()`를 호출합니다. 소유한 Control과 Document는 한 번만 해제하고 Application 수명 관리 코드에서 `Core.Cleanup()`을 호출합니다.
 

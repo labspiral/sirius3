@@ -1,6 +1,6 @@
 # EntityFactory & Entity User Manual
 
-> API reference: Sirius3 Core/UI 1.17.2 (public features)
+> Sirius3 Core/UI 1.18.0 API reference
 
 [English](EntityUserManual.md) | [한국어](EntityUserManual.koKR.md) | [All guides](README.md)
 
@@ -12,26 +12,32 @@ Create an entity with `EntityFactory`, then add it to the current Page and Layer
 
 - Point / Points: A single emission point or an array of points
 - Line / Lines: Single line and independent line set
-- Arc / Ellipse: Around, Around, Around
+- Arc / Ellipse: Circular arcs, circles and ellipses
 - Rectangle / Triangle / Cross: Standard geometric shapes
 - Polyline2D / Polyline3D: An open or closed path whose vertices are connected in sequence
 - Bezier / Catmull-Rom / B-Spline / NURBS: Curve using the control point
 
 Before hatching a closed path, verify that the actual contour is closed and has the correct winding direction. A path that merely looks closed on screen may not define a valid interior region.
 
+### Comparing vertices
+
+In 1.18.0, `Vertex2D.Equals`, `==` and `GetHashCode` use the exact X, Y and `Bulge` values. `RampFactor` does not distinguish keys in a `HashSet<Vertex2D>` or dictionary. Compare it separately when comparing process parameters. When using `new Vertex2D(source, bulge, rampFactor)`, supply the desired ramp factor explicitly. The optional argument defaults to 1.
+
+Polyline and glyph cleanup still treats vertices as close when the differences in X, Y and bulge are each less than `1e-6`. Use a separate distance check for a drawing-specific joining tolerance.
+
 ## 3. Special Paths
 
-- Trepan: hole processing path with internal, external and rotating water
-- Spiral / SpiralClassic: linear path
-- Lissajous: Synthesized patterns of cycle exercise
-- Grid: generate massive points·cross·cross patterns
+- Trepan defines a hole path using inner and outer diameters and a turn count.
+- Spiral and SpiralClassic create spiral paths.
+- Lissajous combines periodic motions along two axes.
+- Grid repeats a pattern at regularly spaced positions.
 
 ## 4. Text
 
-- `EntityText`: Convert Windows fonts to a corner line
-- `EntitySiriusText`: CXF, LFF, FNT, DOT and others based on Sirius fonts
-- `EntityCircularText`, `EntityCircularSiriusText`: Placing according to the symbol
-- `EntityImageText`: Make the text as a Bitmap and then Raster processing
+- `EntityText` converts a Windows font to outlines.
+- `EntitySiriusText` uses Sirius fonts such as CXF, LFF, FNT and DOT.
+- `EntityCircularText` and `EntityCircularSiriusText` lay out text along an arc.
+- `EntityImageText` rasterizes text for image processing.
 
 ### Fixed Spacing in Sirius3 1.13.0
 
@@ -39,9 +45,9 @@ Before hatching a closed path, verify that the actual contour is closed and has 
 
 - `FixedGlyphWidth`: Vector Text's letter cell width
 - `FixedGlyphWidthPixels`: ImageText’s text cell width (pixel)
-- If the value is 0 you select the automatic width in the setup sample of the detected text rights.
-- `IsGlyphWidthFit = false`: Keeping the glyph crossover
-- `IsGlyphWidthFit = true`: customize the graph that can be drawn to the cell width
+- A width of zero selects the automatic width from the configured sample for the detected script.
+- `IsGlyphWidthFit = false` preserves glyph proportions.
+- `IsGlyphWidthFit = true` fits each drawable glyph to the cell width.
 - Fixed does not apply `TargetWidth`/`TargetWidthPixels`, `WordSpacing`, Auto Kerning
 
 `EntityImageText` preserves the physical character-cell size in 1.13.0 while eliminating top-to-bottom transparent artifacts.
@@ -52,14 +58,15 @@ Before hatching a closed path, verify that the actual contour is closed and has 
 - 2D: QR, Data Matrix, PDF417, Aztec
 - Cell expressions: Outline, Hatch, Dots, etc.
 
-Difference the requested Width/Height and the actual Matrix size. erroneous or empty data records encoding errors without leaving the previous shape. Dots processing uses EntityPen's Raster and Pixel settings.
+The requested width and height bound the encoded matrix. Invalid or empty input logs an encoding error and clears the previous geometry. Dots processing uses EntityPen's Raster and Pixel settings.
 
 ## 6. Images and Raster
 
 - `EntityImage`: BMP, JPG, PNG etc. Bitmap
 - `EntityImageText`: Bitmap Text
 - `EntityImageZPL`: Convert ZPL to image
-- `EntityStitchedImage`: Camera/Test Scale Image Visualization
+- `EntityImagePDF` rasterizes a [PDF page](DocumentUserManual.md).
+- `EntityStitchedImage` is a [view-owned background grid](ViewUserManual.md) for camera images.
 
 The actual method of processing varies depending on EntityPen’s `RasterMode`, `PixelTime`, `PixelPeriod`, `PixelPulses` and direction settings.
 
@@ -67,11 +74,11 @@ The actual method of processing varies depending on EntityPen’s `RasterMode`, 
 
 In addition to the default Mesh and STL/OBJ/PLY/STP·STEP imports, the following models and Factory have been added to Sirius3 1.13.0.
 
-| The object. | Factory | Key entry. |
+| Entity | Factory | Main inputs |
 |---|---|---|
-| `EntityPlane` | `CreatePlane` | center, law line, width, height |
-| `EntityPyramid` | `CreatePyramid` | Basic point, width, depth, height |
-| `EntityTorus` | `CreateTorus` | Central, big ring, small ring, can be split |
+| `EntityPlane` | `CreatePlane` | center, optional normal, width, height |
+| `EntityPyramid` | `CreatePyramid` | base point, width, depth, height |
+| `EntityTorus` | `CreateTorus` | center, major and minor radii, subdivisions |
 | `EntityNURBSSurface` | `CreateNURBS3D` | Control Points, Degree, Knot, Sampling |
 
 These objects can also be added in the Editor's 3D Object Generation menu. Mesh is a visualized surface, so real processing requires a Slice or route conversion.
@@ -85,6 +92,12 @@ These objects can also be added in the Editor's 3D Object Generation menu. Mesh 
 
 These features apply to both WinForms and WPF visualization. Mesh appearance does not automatically assign laser power or create machining paths; use slices/path conversion and EntityPen settings for processing.
 
+### Preview and create a slice
+
+The [editor_slicer demo](../demos/editor_slicer/Form1.cs) loads the sample STL and checks regeneration and its Z bounds before resetting the current drawing. Save any edits first. The demo centers the mesh in XY, aligns its bottom in Z and uses the actual Z range for the slice control.
+
+Set `IsPreviewSlice` and `SliceZ` on the selected mesh to inspect a plane. To add the section as geometry, check `document.ActSlice(mesh, z, out var group)`. Success adds and selects a document-owned `EntityMixedGroup` of polylines at Z. The demo moves the result next to the mesh for inspection. Check its position and contour closure before hatching or simulating. Keep open sections open.
+
 ## 8. Layer, Group, Block
 
 - Layer: A run unit that connects objects and layer conditions within Page
@@ -93,6 +106,8 @@ These features apply to both WinForms and WPF visualization. Mesh appearance doe
 - Block / BlockInsert: See one master shape in multiple locations
 
 Check the coordinate conversion one-step in so that the `ModelMatrix` and Offset/MatrixStack of the Marker are not duplicated.
+
+`EntityUniformGroup.IsValid(children)` checks a nonempty collection in one pass and regenerates model children. It rejects null entries, failed regeneration, different render modes, controls, text-convertible entities and children with hatches. If validation and construction share a single-use sequence, materialize it once before both calls. Use `EntityMixedGroup` for mixed content.
 
 ## 9. Importing External Files
 

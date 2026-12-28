@@ -1,6 +1,6 @@
 # RTC Laser Marker Control User Manual
 
-> API reference: Sirius3 Core/UI 1.17.2 (public features)
+> Sirius3 Core/UI 1.18.0 API reference
 
 [English](MarkerUserManual.md) | [한국어](MarkerUserManual.koKR.md) | [All guides](README.md)
 
@@ -9,52 +9,54 @@
 
 This guide explains how to use Sirius3 `MarkerRtc` and `MarkerRtcControl` for laser processing with a SCANLAB RTC controller. The Marker converts drawing entities into RTC list commands, submits those commands to the controller, and manages execution state.
 
-## 2. Mark Targets
+## 2. Mark targets
 
-You can choose the range of entities to process.
-- All (full): Sign all processable entities in the current document page in a row.
-- Selected (optional): Mark only the specific entities that the user has chosen by the mouse.
+**All** processes eligible entities on the requested page. **Selected** limits processing to selected entities.
 
-## 3. Marking Procedure and Order
+## 3. Processing order
 
-It is an important setting to determine the processing efficiency during multiple offset.
-- Layer First (Layer First):
-  - Method: Full Layer Processing in Offset 1 position -> Full Layer Processing in Offset 2 position...
-  - Characteristics: This is the common way to move to the next product after one product is fully processed.
-- Offset First (offset first):
-  - Method: Layer 1 processing in all offset locations -> Layer 2 processing in all offset locations.
-  - Use when a specific parameter order is important, such as during a tool change.
+- **LayerFirst** processes all layers at one offset before advancing to the next offset.
+- **OffsetFirst** processes one layer across all offsets before advancing to the next layer.
 
-## 4. Hardware status and safety check (Health Checks)
+## 4. Equipment checks
 
-You can set to automatically check the physical state of the RTC card and scanner before the processing starts.
-- Check Temp: Make sure the temperature of the scanner head is normal.
-- Check Power: Make sure the power supply is stable.
-- Check Position Ack: verify that the scanner normally follows the trajectory commanded (within the traction range).
+Enable the supported temperature, supply and position acknowledgement checks for the installed scan head. Verify the optical path, guarding and interlocks independently.
 
-## 5. Main Action Buttons
+## 5. Starting a job
 
-- Start: Start real laser marking according to the set conditions.
-- Stop: Stop the processing ongoing immediately. (RTC List Abort Command)
-- Preview: Repeat the bounding box (Bounding Box) of the selected entity using the Red Pointer without shooting the real laser.
-- Reset: Start the error status of the RTC card and laser source.
+Initialize the scanner, laser and marker. Check `Ready(document, view, scanner, laser, powerMeter)` with the same objects registered in the editor. The shorter `Ready(document)` prepares a document on that binding. It can fail while busy or if regeneration fails. Use the following example only after binding and operator authorization.
 
-## 6. List Buffer and Measurement (List & Measurement)
+```csharp
+using SpiralLab.Sirius3.Document;
+using SpiralLab.Sirius3.Marker;
+using System.Threading.Tasks;
 
-- List Buffer: Select 'Auto' or 'Single' buffer mode. determines how to use hardware memory when processing a large amount of data.
-- Measurement Plot: record real-time data, such as the scanner's location, speed, laser state, which occurs during processing, in the RTC internal memory, and visualize it as a graph after processing is very useful for processing quality analysis and debugging.
+async Task<bool> MarkPageAsync(IMarker marker, IDocument document, DocumentPages page)
+{
+    if (marker == null || document == null || marker.IsBusy || document.IsSimulationWorking)
+        return false;
+    if (!marker.Ready(document) || !object.ReferenceEquals(marker.Document, document)
+        || !document.IsReady || document.IsSimulationWorking || !marker.IsReady
+        || marker.IsBusy || marker.IsError)
+        return false;
 
-## 7. Status Indicators
+    return await marker.Start(page);
+}
+```
 
-- Ready: Hardware is initiated and processed ready (green).
-- Busy: Current processing is ongoing or the list is running (yellow shake).
-- Error: the state in which a lethal error occurred in the hardware or software (red).
+`Start()` defaults to `DocumentPages.Page1`. Pass `document.Page` explicitly for the current page. Recheck the target after confirmation dialogs, handle exceptions in the caller and keep Stop available while awaiting the job.
 
-## 8. Cautions
+## 6. Buffering and measurement
 
-- During the processing (Busy state) you cannot change the marking procedure or the object.
-- When you click 'Stop', the scanner returns to the source point (0.0) and the list being processed will be canceled.
-- Before the actual processing, make sure to check the location and scope of the processing through the 'Preview' feature.
+Select `Single` only if all commands fit in the buffer. `Auto` can split transmission. For a graph, enclose the geometry in measurement entities and enable `IsMeasurementPlot`. See [measurement](MeasurementUserManual.md).
+
+## 7. Status and completion
+
+`IsReady`, `IsBusy` and `IsError` report current state. Await the Boolean result of `Start(page)`. A rejected start can return `false` without raising `OnStarted` or `OnEnded`. Dispatch UI updates to the UI thread and detach temporary handlers in `finally`.
+
+## 8. Stop, reset and preview
+
+Await `marker.Stop()` when cancelling. A failure or timeout requires inspection of the scanner and laser. Check actual position before continuing. Stop does not guarantee a return to the origin. Once the cause is resolved, reset only the same idle marker if necessary and check `Reset()` for success. Guide preview helps check selected bounds. Verify the travel envelope separately.
 
 ## 9. Scripts
 
@@ -85,7 +87,7 @@ IMarker syncMarker = MarkerFactory.CreateSyncAxis(0);
 
 Fast is a different submission strategy, not a guarantee of a faster physical scan. Keep required per-layer setup and controller capabilities explicit when switching implementations. Do not substitute an ordinary RTC marker for a syncAXIS job marker. Factory selection alone does not commission a scanner, stage or laser.
 
-`Start` accepting a task does not mean that machining has completed. Observe `IsBusy`, errors and `OnStarted`/`OnEnded` for lifecycle and completion. Event handler execution on the host is not a hard-real-time hardware trigger.
+Check `Initialize()` before registering a new marker. Dispose any unused factory instance when replacing it with a custom marker. After registration await the editor's `DisposeDevices()` before disposing its document and cleaning up Core.
 
 ## 11. Public marker source
 

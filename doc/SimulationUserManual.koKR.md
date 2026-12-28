@@ -1,6 +1,6 @@
 # [사용자 메뉴얼] 가공 경로 시뮬레이션 (Simulation)
 
-> API 기준: Sirius3 Core/UI 1.17.2 (공개 기능)
+> Sirius3 Core/UI 1.18.0 API 기준
 
 [English](SimulationUserManual.md) | [한국어](SimulationUserManual.koKR.md) | [전체 안내서](README.koKR.md)
 
@@ -12,20 +12,11 @@
 
 
 
-## 2. 시뮬레이션 실행 (IDocument.ActSimulateStart)
+## 2. 재생 시작과 중지
 
-  문서 객체(IDocument)를 통해 시뮬레이션을 제어합니다.
+`IDocument.ActSimulateStart`에 편집기 뷰, 비어 있지 않은 `IEntity[]` 배열, 연결된 마커를 전달합니다. 편집기에서는 `document.Selected`를 사용합니다. API를 직접 호출할 때는 다른 대상 배열도 지정할 수 있습니다. 배열 순서대로 재생하며 `IMarkerable`을 구현하지 않은 항목은 건너뜁니다. 재생 중에는 문서와 대상을 변경하지 마십시오.
 
-  메서드 상세
-   - ActSimulateStart(view, entities, marker, simulationSpeed)
-       - view: 시뮬레이션이 출력될 IView 객체
-       - entities: 시뮬레이션 대상 엔티티 배열 (선택된 엔티티만 시뮬레이션 가능)
-       - marker: 마커 장치 추상화 인터페이스
-       - simulationSpeed: 시뮬레이션 재생 속도 (Slow, Normal, Fast)
-
-  시뮬레이션 중지 (ActSimulateStop)
-   - 실행 중인 시뮬레이션을 즉시 중단하고 뷰를 원래 상태로 복구합니다.
-
+반환된 `Task`는 재생이 끝날 때 완료됩니다. `IsSimulationWorking`이 참인 동안 다시 호출하면 현재 대상은 유지하고 속도만 바꾼 뒤 반환합니다. 기본 속도는 `Normal`입니다.
 
 ## 3. 편집기 명령
 
@@ -39,28 +30,32 @@ Marker Start 명령과 구분하십시오.
 
 ## 4. 시뮬레이션 상태 확인
 
-   - IDocument.IsSimulationWorking: 현재 시뮬레이션이 동작 중인지 여부를 반환합니다. 이 상태가 true일 때는 일반적인 편집 작업이 제한될 수 있습니다.
+`IsSimulationWorking`으로 재생 상태를 확인합니다. `OnSimulationStarted`와 `OnSimulationEnded`가 작업 스레드에서 호출될 수 있으므로 화면 갱신은 해당 창의 UI 스레드에서 처리합니다. 취소되거나 경로 생성이 실패해도 종료 이벤트가 발생합니다. 예상보다 일찍 끝나면 로그를 확인합니다.
 
-   - Sirius3 1.11.10 이상에서는 경로 마커가 화면에서 일정한 크기로 보이고, Beam과 선택형 Debris 효과로 Jump/Mark 흐름을 구분할 수 있습니다.
-   - Sirius3 1.11.14 이상에서는 ESC가 시뮬레이션을 즉시 중지하며, 종료 정리 중 Virtual RTC Abort가 반복되거나 정상적인 Virtual Laser 중지가 오류로 기록되지 않습니다.
-
+경로 마커는 화면에서 일정한 크기로 표시됩니다. 빔과 선택형 파편 효과로 점프와 가공 이동을 구분할 수 있습니다. 전환 구간은 `Slow`로 확인합니다. 재생 속도로 실제 작업 시간을 예측할 수는 없습니다.
 
 ## 5. 공개 API 예제
 
-```csharp
-if (!document.IsSimulationWorking && document.Selected.Length > 0)
-    await document.ActSimulateStart(view, document.Selected, marker,
-        IDocument.SimulationSpeeds.Normal);
+시작 이벤트에서 `PlaySelectionAsync`를 호출하고 별도의 중지 이벤트에서 `StopPlayback`을 호출합니다. 시작 작업을 `await`하는 동안 UI에서 중지 요청을 받을 수 있습니다.
 
-// 사용자가 중지를 요청하면 실행합니다.
-document.ActSimulateStop();
+```csharp
+async Task PlaySelectionAsync()
+{
+    var targets = document.Selected;
+    if (marker == null || marker.IsBusy || view == null ||
+        document.IsSimulationWorking || targets == null || targets.Length == 0 ||
+        !document.ActRegen())
+        return;
+
+    await document.ActSimulateStart(view, targets, marker,
+        IDocument.SimulationSpeeds.Normal);
+}
+
+void StopPlayback() => document.ActSimulateStop();
 ```
 
-프로그램에 연결한 View와 준비된 Marker를 전달합니다. 선택 경로와 가공 순서를
-시뮬레이션하며 레시피 데이터를 바꾸지 않습니다.
+## 6. 문서 전환과 호스트 종료
 
-## 6. 주의 사항
+`ActSimulateStop()`은 취소할 작업이 없으면 `false`를 반환합니다. `true`는 중지 요청이 접수되었다는 뜻입니다. 작업이 마무리 중일 수 있으므로 처음 시작한 재생 작업의 완료를 기다린 뒤 문서를 교체하거나 뷰를 닫습니다. 종료 시 `ActSimulateStop(false)`를 사용하면 마지막 화면 갱신을 생략합니다.
 
-   - 엔티티 선택 필수: 시뮬레이션을 실행하려면 하나 이상의 엔티티가 선택되어 있어야 합니다. (Document.Selected 참조)
-   - 장치 설정: 시뮬레이션은 내부 마커(IMarker) 로직을 사용하므로, 마커 객체가 정상적으로 할당되어 있어야 합니다.
-   - 렌더링 성능: Slow 모드에서는 레이저의 On/Off 상태와 점프 구간을 매우 정밀하게 확인할 수 있으나, 전체 경로가 긴 경우 시간이 오래 걸릴 수 있습니다.
+가상 시뮬레이션 장치는 문서가 관리합니다. 호스트가 연결한 마커와 뷰, 문서는 호스트에서 각 소유권에 따라 정리합니다. [문서 수명 관리](DocumentUserManual.koKR.md)를 참고하십시오.

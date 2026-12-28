@@ -33,6 +33,8 @@ namespace Demos
     /// </summary>
     public partial class Form1 : Form
     {
+        private bool initializationFailed;
+
 
         /// <summary>
         /// Form constructor
@@ -49,7 +51,7 @@ namespace Demos
                 if (closeAfterCleanup) return;
                 e.Cancel = true;
                 if (cleanupStarted) return;
-                var dlgResult = MessageBox.Show(this, $"Do you really want to terminate program ?", "WARNING", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
+                var dlgResult = initializationFailed ? DialogResult.Yes : MessageBox.Show(this, $"Do you really want to terminate program ?", "WARNING", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
                 if (dlgResult != DialogResult.Yes)
                 {
                     e.Cancel = true;
@@ -61,6 +63,7 @@ namespace Demos
                 {
                     // Dispose instances
                     // 인스턴스 해제
+                    SpiralLab.Sirius3.UI.Config.OnCreateLaserUI -= Config_OnCreateLaserUI;
                     try { await siriusEditorControl1.DisposeDevices(); }
                     catch (Exception deviceException) { System.Diagnostics.Trace.WriteLine(deviceException); }
 
@@ -69,10 +72,6 @@ namespace Demos
                     var doc = siriusEditorControl1.Document;
                     siriusEditorControl1.Document = null;
                     doc?.Dispose();
-
-                    // Clean up SIRIUS3 library
-                    // SIRIUS3 라이브러리 정리
-                    SpiralLab.Sirius3.Core.Cleanup();
                 }
                 catch (Exception exception)
                 {
@@ -96,19 +95,39 @@ namespace Demos
         {
             // Create devices
             // 장치 생성
-            EditorHelper.CreateDevices(out IRtc rtc, out ILaser laser, out IDInput dInExt1, out IDInput dInLaserPort, out IDOutput dOutExt1, out IDOutput dOutExt2, out IDOutput dOutLaserPort, out IPowerMeter powerMeter, out IMarker marker);
+            if (!EditorHelper.CreateDevices(out IRtc rtc, out ILaser laser, out IDInput dInExt1, out IDInput dInLaserPort, out IDOutput dOutExt1, out IDOutput dOutExt2, out IDOutput dOutLaserPort, out IPowerMeter powerMeter, out IMarker marker))
+            {
+                initializationFailed = true;
+                System.Windows.Forms.MessageBox.Show(this, "Device or marker initialization failed. Check the configuration and log.",
+                    "Sirius3", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                Close();
+                return;
+            }
 
-            // register create laser ui event to create custom laser ui control at laser tab page
-            // do before set 'SiriusEditorControl.Laser = laser' 
-            SpiralLab.Sirius3.UI.Config.OnCreateLaserUI += Config_OnCreateLaserUI;
-
-            // create my custom laser but built-in laser 
-            //siriusEditorControl1.Laser = laser;
+            // Use the same custom laser in the editor and marker.
             var myLaser = new MyLaserSource();
-
+            if (!myLaser.Initialize())
+            {
+                myLaser.Dispose();
+                EditorHelper.DisposeUnregisteredDevices(marker, dInExt1, dInLaserPort, dOutExt1, dOutExt2, dOutLaserPort, powerMeter, laser, rtc);
+                initializationFailed = true;
+                System.Windows.Forms.MessageBox.Show(this, "The custom laser could not be initialized.",
+                    "Sirius3", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                Close();
+                return;
+            }
+            EditorHelper.DisposeUnregisteredDevices(laser);
+            SpiralLab.Sirius3.UI.Config.OnCreateLaserUI += Config_OnCreateLaserUI;
             siriusEditorControl1.RegisterDevices(rtc, myLaser, powerMeter, dInExt1, dInLaserPort, dOutExt1, dOutExt2, dOutLaserPort, marker);
 
-            marker.Ready(siriusEditorControl1.Document, siriusEditorControl1.View, rtc, laser, powerMeter);
+            if (!marker.Ready(siriusEditorControl1.Document, siriusEditorControl1.View, rtc, myLaser, powerMeter))
+            {
+                initializationFailed = true;
+                System.Windows.Forms.MessageBox.Show(this, "Device or marker initialization failed. Check the configuration and log.",
+                    "Sirius3", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                Close();
+                return;
+            }
         }
 
         private Control Config_OnCreateLaserUI(ILaser laser)

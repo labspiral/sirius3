@@ -36,6 +36,8 @@ namespace Demos
     /// </summary>
     public partial class Form1 : Form
     {
+        private bool initializationFailed;
+
 
         const int MaxDeviceCount = 2;
 
@@ -65,7 +67,7 @@ namespace Demos
                 if (closeAfterCleanup) return;
                 e.Cancel = true;
                 if (cleanupStarted) return;
-                var dlgResult = System.Windows.Forms.MessageBox.Show(this, $"Do you really want to terminate program ?", "WARNING", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
+                var dlgResult = initializationFailed ? DialogResult.Yes : System.Windows.Forms.MessageBox.Show(this, $"Do you really want to terminate program ?", "WARNING", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
                 if (dlgResult != DialogResult.Yes)
                 {
                     e.Cancel = true;
@@ -80,9 +82,9 @@ namespace Demos
                     try { await siriusMultiEditorControl1.DisposeDevices(); }
                     catch (Exception deviceException) { System.Diagnostics.Trace.WriteLine(deviceException); }
 
-                    // Clean up SIRIUS3 library
-                    // SIRIUS3 라이브러리 정리
-                    SpiralLab.Sirius3.Core.Cleanup();
+                    var document = siriusMultiEditorControl1.Document;
+                    try { siriusMultiEditorControl1.Dispose(); }
+                    finally { document?.Dispose(); }
                 }
                 catch (Exception exception)
                 {
@@ -114,12 +116,33 @@ namespace Demos
             {
                 // Create devices
                 // 장치 생성
-                EditorHelper.CreateDevices(out rtcs[index], out lasers[index], out dInExt1s[index], out dInLaserPorts[index], out dOutExt1s[index], out dOutExt2s[index], out dOutLaserPorts[index], out powerMeters[index], out markers[index], index);
+                if (!EditorHelper.CreateDevices(out rtcs[index], out lasers[index], out dInExt1s[index], out dInLaserPorts[index], out dOutExt1s[index], out dOutExt2s[index], out dOutLaserPorts[index], out powerMeters[index], out markers[index], index))
+                {
+                    initializationFailed = true;
+                    System.Windows.Forms.MessageBox.Show(this, "Device or marker initialization failed. Check the configuration and log.",
+                        "Sirius3", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                    Close();
+                    return;
+                }
                 siriusMultiEditorControl1.RegisterDevices(index, rtcs[index], lasers[index], powerMeters[index], dInExt1s[index], dInLaserPorts[index], dOutExt1s[index], dOutExt2s[index], dOutLaserPorts[index], markers[index]);
+                if (!markers[index].Ready(siriusMultiEditorControl1.Document, siriusMultiEditorControl1.View, rtcs[index], lasers[index], powerMeters[index]))
+                {
+                    initializationFailed = true;
+                    System.Windows.Forms.MessageBox.Show(this, "Device or marker initialization failed. Check the configuration and log.",
+                        "Sirius3", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                    Close();
+                    return;
+                }
             }
 
             // 0 (first device set) by default
-            siriusMultiEditorControl1.SwitchDevices(0);
+            if (!siriusMultiEditorControl1.SwitchDevices(0))
+            {
+                initializationFailed = true;
+                System.Windows.Forms.MessageBox.Show(this, "Device or marker initialization failed. Check the configuration and log.",
+                    "Sirius3", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                Close();
+            }
         }
 
     }

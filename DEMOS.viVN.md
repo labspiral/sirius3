@@ -208,8 +208,68 @@ Tạo và dùng bản đồ hoặc bảng bù giữa đầu ra nguồn laser và
 
 ## editor_remote
 
-Thiết lập giao tiếp từ xa qua nối tiếp, TCP/IP, WebSocket hoặc MQTT để hệ thống ngoài đọc, ghi giá trị bộ đánh dấu, độ lệch và đối tượng.
-Ví dụ sử dụng WebSockets.
+SpiralLab.Sirius3.UI 1.18.0+ · MQTT 5 · Remote
+
+Chọn `PROTOCOL=MQTT` trong `config.ini` cho ví dụ MQTT 5 hoặc `PROTOCOL=WEB` cho WebSocket. Chọn một cách cấu hình cho mỗi trình soạn thảo. Bốn tên cụ thể được ưu tiên hơn tiền tố.
+
+Cần có tùy chọn Remote của Sirius3. Đặt `TOPIC_PREFIX=equipment/laser01` trong trình biên tập và kết nối HMI với cùng một broker. Dùng tiền tố riêng cho mỗi trình biên tập.
+
+```ini
+[REMOTE0]
+PROTOCOL=MQTT
+BROKER_ADDRESS=127.0.0.1
+BROKER_PORT=1883
+TOPIC_PREFIX=equipment/laser01
+```
+
+```ini
+TOPIC_COMMAND=equipment/laser01/command
+TOPIC_RESULT=equipment/laser01/result
+TOPIC_STATE=equipment/laser01/state
+TOPIC_EVENT=equipment/laser01/event
+```
+
+```csharp
+var remote = RemoteFactory.CreateMqtt(0, "Laser01", marker,
+    "127.0.0.1", 1883, "equipment/laser01");
+editor.Remote = remote;
+if (!await remote.Start()) return;
+```
+
+```csharp
+var remote = RemoteFactory.CreateMqtt(0, "Laser01", marker,
+    "127.0.0.1", 1883,
+    commandTopic: "equipment/laser01/command",
+    resultTopic:  "equipment/laser01/result",
+    stateTopic:   "equipment/laser01/state",
+    eventTopic:   "equipment/laser01/event");
+editor.Remote = remote;
+if (!await remote.Start()) return;
+```
+
+`equipment/laser01/result` · `equipment/laser01/state` · `equipment/laser01/event`
+
+Đăng ký trước. State cho biết chế độ và trạng thái gần nhất, Result trả kết quả theo ID, Event báo bắt đầu và kết thúc khắc. Gửi truy vấn bên dưới khi đã tắt Retain. Kiểm tra online là true. Dùng ID mới cho mỗi yêu cầu.
+
+```text
+equipment/laser01/command   {"id":"q1","command":"Status"}
+equipment/laser01/result    {"id":"q1","command":"Status","outcome":"Snapshot","reason":""}
+```
+
+Chỉ cho phép lệnh sau khi kiểm tra thiết bị. Start cần Remote và Ready. Chọn một trang từ 1 đến 4 và gửi từng lệnh.
+
+```text
+command → {"id":"run-1","command":"Start","page":1}
+result  ← {"id":"run-1","command":"Start","outcome":"Accepted","reason":""}
+event   ← {"id":"run-1","name":"Started"}
+event   ← {"id":"run-1","name":"Ended","success":true,"elapsedSeconds":1.23}
+```
+
+`Open` chỉ mở công thức có số. `Start` cần số trang từ 1 đến 4. `Stop` dùng ID mới. `Ended` giữ ID của `Start`. `Reset` và `Open` bị chặn trong khi khắc.
+
+> Chỉ cho phép máy khách tin cậy kết nối. Tắt Retain khi gửi lệnh. Nút dừng khẩn cấp và liên động phải hoạt động độc lập với lệnh Stop của phần mềm.
+
+[RealLink2](https://github.com/labspiral/reallink2)
 
 ## editor_remote_mcp
 

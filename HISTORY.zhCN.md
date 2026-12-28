@@ -1,5 +1,12 @@
 # Sirius3 版本历史
 
+## v1.18.0 (2026.12.28)
+
+- changed) `RemoteMqtt` 为命令、结果、状态和打标事件分别使用独立的主题
+- fixed) 修复了使用 `IDocument.ActClip` 裁剪 `EntityImageText` 时结果可能发生位置偏移的问题
+- fixed) 修复了复制 `MatrixStack4` 时变换顺序错误的问题
+- fixed) 修复了 PDFium、libpng 等依赖库中的安全漏洞
+
 ## v1.17.2 (2026.11.23)
 
 - added) 新增越南语和西班牙语资源

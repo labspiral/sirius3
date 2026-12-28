@@ -1,6 +1,6 @@
 # Sirius3 IScript Developer Manual (C# Scripting Integration)
 
-> API reference: Sirius3 Core/UI 1.17.2 (public features)
+> Sirius3 Core/UI 1.18.0 API reference
 
 [English](ScriptUserManual.md) | [한국어](ScriptUserManual.koKR.md) | [All guides](README.md)
 
@@ -97,7 +97,7 @@ public class MyProductionScript : Script
 
 ## 4. Public Demo
 
-`demos/editor_script` of the public storage is a standard example.
+Save your drawing before using the [editor_script demo](../demos/editor_script/Form1.cs). Its Create Text action resets the document with `ActNew()` before adding the sample text.
 
 - `Form1.cs`: Create `EntitySiriusText` and set `TextConverter = TextConverters.SimpleScript`, `SourceText = "NextSerialNo(1)"`, `IsAllowConvert = true`.
 - `Marker.ScriptInstance`: It is a `IScript` instance currently available by the Marker.
@@ -110,19 +110,17 @@ Do not repeat tasks that may take long or fail, such as CSV, Database, and Netwo
 
 ## 5. Integration with UI (UI Integration)
 
-How to use customized `.cs` files or built `.dll` files are as follows:
+Load a trusted `.cs` or `.dll` while the marker is idle. Check that `ScriptFactory.Create(fileName)` returned a script before replacing the current one. The demo's Open and Save buttons work with serialized `.script` settings. Revert assigns a new default script.
 
-1. **Scripts registration**: assign `IScript` instances to `Marker.ScriptInstance`.
-   - The default implementation uses a separate ScriptInstance for each Marker.
-   - Do not assign the same instances to multiple markers at the same time.
-2. **Use of the Properties**: The `public` properties defined in the inherited class will automatically appear in the Properties Grid of the Sirius3 UI, and it is possible to change in real time during the marking.
-3. **Real-time reflection**: `NotifyPropertyChanged` is called when the serial number increases or the data changes, so the UI is updated immediately.
+The marker owns its assigned `ScriptInstance` and disposes it when replacing the instance or closing. Assigning the same script to another marker raises `InvalidOperationException`. Create or clone a separate instance for each marker. Avoid disposing an attached instance from application code.
+
+Select the script to inspect its browsable properties in PropertyGrid. Finish edits before starting a job. Use `NotifyPropertyChanged` to report changes such as increments to the serial number.
 
 ---
 
 ## 6. Developer Tips (Tips)
 
-- *Straed Safety**: Marking is high-speed, so when writing files or network communication, you must consider non-motion processing or lock.
+- **Thread safety** Keep file and network operations out of the conversion callback. Synchronize access to any shared data.
 - **Compilation time**: User Script should be loaded/compiled in advance when the Marker is not Busy and check the error.
 - **Lifetime Cycle**: `OnStarted`, Text Conversion, `OnEnded` uses the ScriptInstance of the same Marker.
 - **Smart Assessment**: With `{ }` in `SourceText`, it is internally converted to `$""`, making it possible to create very intuitive codes.

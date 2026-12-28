@@ -1,6 +1,6 @@
 # Font Editor User Manual
 
-> API reference: Sirius3 Core/UI 1.17.2 (public features)
+> Sirius3 Core/UI 1.18.0 API reference
 
 [English](FontEditorUserManual.md) | [한국어](FontEditorUserManual.koKR.md) | [All guides](README.md)
 
@@ -182,6 +182,8 @@ var window = new SpiralLab.Sirius3.UI.FontEditor.FontEditorForm();
 window.Show(this); // this is the owning WinForms Form
 bool opened = await window.Editor.OpenFontAsync(@"C:\Fonts\romans.cxf");
 ```
+
+Check the returned Boolean before continuing. If `OpenFontAsync` fails or the user cancels the operation, the current font remains open. Calling `SaveFontAsync()` without a path uses the current font's path if present. For a separate copy, pass a different destination explicitly.
 
 Call these operations on the owning UI thread. For a custom embedded host, await
 `ConfirmCloseAsync()` from a cancellable closing path before disposing the

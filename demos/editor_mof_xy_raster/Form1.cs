@@ -37,26 +37,36 @@ namespace Demos
     /// </summary>
     public partial class Form1 : Form
     {
+        private volatile bool cleanupStarted;
+        private bool initializationFailed;
+        private System.Threading.SynchronizationContext uiContext;
+
+        private void PostUpdate(Action update)
+        {
+            if (cleanupStarted)
+                return;
+            uiContext?.Post(_ =>
+            {
+                if (!cleanupStarted && !Disposing && !IsDisposed)
+                    update();
+            }, null);
+        }
+
         /// <summary>
         /// Form constructor
         /// 폼 생성자
         /// </summary>
         public Form1()
         {
-            // Initialize SIRIUS3 library
-            // SIRIUS3 라이브러리 초기화
-            SpiralLab.Sirius3.Core.Initialize();
-
             InitializeComponent();
             this.Load += Form1_Load;
             bool closeAfterCleanup = false;
-            bool cleanupStarted = false;
             this.FormClosing += async (s, e) =>
             {
                 if (closeAfterCleanup) return;
                 e.Cancel = true;
                 if (cleanupStarted) return;
-                var dlgResult = MessageBox.Show(this, $"Do you really want to terminate program ?", "WARNING", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
+                var dlgResult = initializationFailed ? DialogResult.Yes : MessageBox.Show(this, $"Do you really want to terminate program ?", "WARNING", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
                 if (dlgResult != DialogResult.Yes)
                 {
                     // is marker need to abort ?
@@ -70,18 +80,27 @@ namespace Demos
                 {
                     // Dispose instances
                     // 인스턴스 해제
+                    var scanner = siriusEditorControl1.Scanner;
+                    var marker = siriusEditorControl1.Marker;
                     try { await siriusEditorControl1.DisposeDevices(); }
                     catch (Exception deviceException) { System.Diagnostics.Trace.WriteLine(deviceException); }
+
+                    if (scanner is IRtcMoF rtcMoF)
+                    {
+                        rtcMoF.OnEncoderSignalError -= OnEncoderSignalError;
+                        rtcMoF.OnOutOfVirtualImageField -= OnOutOfVirtualImageField;
+                    }
+                    if (marker != null)
+                    {
+                        marker.OnBeforeRasterLine -= Marker_OnBeforeRasterLine;
+                        marker.OnAfterRasterLine -= Marker_OnAfterRasterLine;
+                    }
 
                     // Dispose document
                     // 문서 해제
                     var doc = siriusEditorControl1.Document;
                     siriusEditorControl1.Document = null;
                     doc?.Dispose();
-
-                    // Clean up SIRIUS3 library
-                    // SIRIUS3 라이브러리 정리
-                    SpiralLab.Sirius3.Core.Cleanup();
                 }
                 catch (Exception exception)
                 {
@@ -110,12 +129,28 @@ namespace Demos
         /// <param name="e"></param>
         private void Form1_Load(object sender, EventArgs e)
         {
+            uiContext = System.Threading.SynchronizationContext.Current;
             // Create devices
             // 장치 생성
-            EditorHelper.CreateDevices(out IRtc rtc, out ILaser laser, out IDInput dInExt1, out IDInput dInLaserPort, out IDOutput dOutExt1, out IDOutput dOutExt2, out IDOutput dOutLaserPort, out IPowerMeter powerMeter, out IMarker marker);
+            if (!EditorHelper.CreateDevices(out IRtc rtc, out ILaser laser, out IDInput dInExt1, out IDInput dInLaserPort, out IDOutput dOutExt1, out IDOutput dOutExt2, out IDOutput dOutLaserPort, out IPowerMeter powerMeter, out IMarker marker))
+            {
+                initializationFailed = true;
+                System.Windows.Forms.MessageBox.Show(this, "Device or marker initialization failed. Check the configuration and log.",
+                    "Sirius3", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                Close();
+                return;
+            }
 
             var rtcMoF = rtc as IRtcMoF;
-            Debug.Assert(rtcMoF != null);
+            if (rtcMoF == null)
+            {
+                EditorHelper.DisposeUnregisteredDevices(marker, dInExt1, dInLaserPort, dOutExt1, dOutExt2, dOutLaserPort, powerMeter, laser, rtc);
+                initializationFailed = true;
+                System.Windows.Forms.MessageBox.Show(this, "The scanner does not support the required MoF interfaces.",
+                    "Sirius3", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                Close();
+                return;
+            }
             // Register MoF related event handlers
             // MoF 관련 이벤트 핸들러 등록
             rtcMoF.OnEncoderSignalError += OnEncoderSignalError;
@@ -127,7 +162,14 @@ namespace Demos
 
             // Ready marker
             // 마커 준비
-            marker.Ready(siriusEditorControl1.Document, siriusEditorControl1.View, rtc, laser, powerMeter);
+            if (!marker.Ready(siriusEditorControl1.Document, siriusEditorControl1.View, rtc, laser, powerMeter))
+            {
+                initializationFailed = true;
+                System.Windows.Forms.MessageBox.Show(this, "Device or marker initialization failed. Check the configuration and log.",
+                    "Sirius3", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                Close();
+                return;
+            }
         }
 
         /// <summary>
@@ -165,10 +207,7 @@ namespace Demos
                 // For RTC4 card / RTC4는 미지원
             }
 
-            this.Invoke(new MethodInvoker(() =>
-            {
-                MessageBox.Show(this, $"Encoder Signal Error: {rtcMarkingInfo.ToString()}", "Error", MessageBoxButtons.OK, MessageBoxIcon.Error);                
-            }));
+            PostUpdate(() => MessageBox.Show(this, $"Encoder Signal Error: {rtcMarkingInfo.ToString()}", "Error", MessageBoxButtons.OK, MessageBoxIcon.Error));
 
         }
 
@@ -203,10 +242,7 @@ namespace Demos
                 // For RTC4 card / RTC4는 가상 이미지 필드 미지원
             }
 
-            this.Invoke(new MethodInvoker(() =>
-            {
-                MessageBox.Show(this, $"Out of Virtual Image Field: {rtcMarkingInfo.ToString()}", "Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
-            }));
+            PostUpdate(() => MessageBox.Show(this, $"Out of Virtual Image Field: {rtcMarkingInfo.ToString()}", "Error", MessageBoxButtons.OK, MessageBoxIcon.Error));
         }
 
         /// <summary>
@@ -218,7 +254,9 @@ namespace Demos
         private void BtnCreateEntities_Eventhandler_Click(object sender, EventArgs e)
         {
             var document = siriusEditorControl1.Document;
-            document.ActNew();
+            if (cleanupStarted || siriusEditorControl1.Marker?.IsBusy != false
+                || document == null || !document.ActNew())
+                return;
 
             // Create sample entities
             // 샘플 엔티티 생성
@@ -394,25 +432,40 @@ namespace Demos
         /// </summary>
         /// <param name="sender"></param>
         /// <param name="e"></param>
-        private void BtnStartStop_Click(object sender, EventArgs e)
+        private async void BtnStartStop_Click(object sender, EventArgs e)
         {
             var document = siriusEditorControl1.Document;
             var marker = siriusEditorControl1.Marker;
+            if (cleanupStarted || marker == null)
+                return;
 
-            if (marker.IsBusy)
+            try
             {
-                // Force stop marking process
-                // 가공 중이면 강제 중단
-                marker.Stop();
-                marker.Reset();
+                if (marker.IsBusy)
+                {
+                    // Force stop marking process
+                    // 가공 중이면 강제 중단
+                    if (await marker.Stop() && !cleanupStarted && marker == siriusEditorControl1.Marker && !marker.IsBusy)
+                        marker.Reset();
+                }
+                else
+                {
+                    if (document == null || document.IsSimulationWorking)
+                        return;
+                    var page = document.Page;
+                    if (!marker.Reset() || !marker.Ready(document))
+                        return;
+                    if (cleanupStarted || Disposing || IsDisposed || marker != siriusEditorControl1.Marker || page != document.Page)
+                        return;
+
+                    // Start marking current page
+                    // 현재 페이지 마킹 시작
+                    await marker.Start(page);
+                }
             }
-            else
+            catch (Exception error)
             {
-                marker.Reset();
-                marker.Ready(siriusEditorControl1.Document);
-                // Start marking current page
-                // 현재 페이지 마킹 시작
-                marker.Start(document.Page); 
+                Trace.WriteLine(error);
             }
         }
 

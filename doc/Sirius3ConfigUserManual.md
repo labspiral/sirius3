@@ -1,6 +1,6 @@
 # SpiralLab.Sirius3.Config Settings Guide
 
-> API reference: Sirius3 Core/UI 1.17.2 (public features)
+> Sirius3 Core/UI 1.18.0 API reference
 
 [English](Sirius3ConfigUserManual.md) | [한국어](Sirius3ConfigUserManual.koKR.md) | [All guides](README.md)
 
@@ -9,6 +9,8 @@
 `SpiralLab.Sirius3.Config` is the static configuration surface for the core library. It centralizes logging, file paths, coordinate calculations, RTC measurement, PowerMap, and other settings that affect device and marking behavior.
 
 Configure path and logging policies before `Core.Initialize()` whenever possible. Values changed at run time may not affect devices or calculation results that have already been created.
+
+This example requires a valid license. If `Core.Initialize()` returns `false`, Core has started in evaluation mode. Call `Core.Cleanup()` once before exiting.With a valid license, use the `finally` block in the full example below to clean up after use.
 
 ```csharp
 using CoreConfig = SpiralLab.Sirius3.Config;
@@ -19,11 +21,14 @@ CoreConfig.PowerMapPath = @"D:\SiriusData\PowerMap";
 CoreConfig.IsLogToConsole = true;
 CoreConfig.LogMaxArchiveDays = 30;
 
-bool initialized = SpiralLab.Sirius3.Core.Initialize(
+bool licensed = SpiralLab.Sirius3.Core.Initialize(
     minLogLevel: "Information",
     maxLogArchiveDays: CoreConfig.LogMaxArchiveDays);
-if (!initialized)
-    throw new InvalidOperationException("Sirius3 initialization failed.");
+if (!licensed)
+{
+    SpiralLab.Sirius3.Core.Cleanup();
+    throw new InvalidOperationException("A valid license is required for this example.");
+}
 ```
 
 `Config` is static; do not instantiate it. Because `SpiralLab.Sirius3.UI.Config` has the same class name, use aliases such as `CoreConfig` and `UIConfig` to make intent explicit.
@@ -39,26 +44,39 @@ if (!initialized)
 
 | Setting | Default | Explanation and Application |
 |---|---:|---|
-| `MaxLogItems` | `10,000` | Maximum rows retained by the WinForms log control; independent of file-log retention. |
+| `MaxLogItems` | `10,000` | Positive row limit for WinForms and WPF [log controls](LogUserManual.md). File retention is configured separately. |
 | `IsLogEnable` | `true` | Enables internal logging. Keep it enabled in production to support diagnostics. |
 | `IsLogToConsole` | `true` | Writes log messages to the console. Disable it in GUI applications when console output is unnecessary. |
 | `LogMaxArchiveDays` | `90` days | Number of days file logs are retained. Pass the same policy to `Core.Initialize`. |
-| `MinimumLogLevel` | Set by `Core.Initialize` | Read-only minimum log level currently in effect. |
+| `MinimumLogLevel` | `null` before initialization, then `"Debug"` by default | Read-only. `Core.Initialize` sets this from `minLogLevel` and sets `LogMaxArchiveDays` from `maxLogArchiveDays`. |
 | `OnLogged` | Event | Raised with the `LogLevel` and message for each new log entry. |
 
 ```csharp
-CoreConfig.OnLogged += (level, message) =>
+using System;
+using Microsoft.Extensions.Logging;
+using CoreConfig = SpiralLab.Sirius3.Config;
+
+static void WriteLog(LogLevel level, string message)
 {
-    // When we reflect on the UI, we switch to the UI thread.
     Console.WriteLine($"[{level}] {message}");
-};
+}
+
+CoreConfig.OnLogged += WriteLog;
+try
+{
+    SpiralLab.Sirius3.Logger.Log(LogLevel.Information, "Editor initialized.");
+}
+finally
+{
+    CoreConfig.OnLogged -= WriteLog;
+}
 ```
 
 When you analyze a failure to start your device, don’t just look at the last Error, but keep the previous Information and Warning together. Adding the repeated frame and point unit logs directly can affect performance and file size.
 
 ## 4. File and Tool Paths
 
-Undefined routes use the default folder below `AppDomain.CurrentDomain.BaseDirectory` The service, Visual Studio, and distribution programs may be different from the default folder running, so the product recommends the use of absolute routes.
+Default paths are relative to `AppDomain.CurrentDomain.BaseDirectory`. Use absolute paths for a service or a host launched from different folders. Changing `CorrectionPath` or `SyncAxisPath` later does not recompute the tool paths below. Set each relocated executable path explicitly. `SyncAxisSimulateFilePath` is also independent of `LogPath`.
 
 | Setting | Basic route. | Purpose |
 |---|---|---|
@@ -115,7 +133,7 @@ Real Sampling cycles and channels are defined in the measurement interface and M
 | `PowerMapHoldTimeMs` | `5,000` ms | Time to maintain a stable output in each output condition. |
 | `PowerMapInRangeThreshold` | `5.0` % | Assessment of measurement within the target range. |
 | `PowerMapOutOfRangeThreshold` | `20.0` % | judgment by big errors. |
-| `PowerMapCompensateRetryCounts` | `2` Meeting | The maximum number of automatic output. |
+| `PowerMapCompensateRetryCounts` | `2` | Maximum number of retries during automatic output compensation. |
 
 ```csharp
 CoreConfig.PowerMapPreHeatTimeMs = 15_000;
@@ -143,21 +161,22 @@ try
     CoreConfig.RecipePath = @"D:\SiriusData\Recipe";
     CoreConfig.ScriptPath = @"D:\SiriusData\Script";
 
-    coreInitialized = SpiralLab.Sirius3.Core.Initialize("Information", 30);
-    if (!coreInitialized)
-        throw new InvalidOperationException("Sirius3 initialization failed.");
+    bool licensed = SpiralLab.Sirius3.Core.Initialize("Information", 30);
+    coreInitialized = true;
+    if (!licensed)
+        throw new InvalidOperationException("A valid license is required for this example.");
 
     // Generate and use RTC, Laser, DIO, PowerMeter, Marker.
 }
 finally
 {
-    // Create the device and the document first.
+    // Finish device and document cleanup before leaving the try block.
     if (coreInitialized)
         SpiralLab.Sirius3.Core.Cleanup();
 }
 ```
 
-Call the `Core.Cleanup()` that corresponds only if `Core.Initialize()` is successful. The device and the document are safe in order to first call the `Dispose()` of that object and then close the Core.
+Pair each normal return from `Core.Initialize()` with one `Core.Cleanup()`. In a UI host, finish `await editor.DisposeDevices()` on the UI thread, release controls, and dispose each host-owned document once all viewers detach. The application owner calls `Core.Cleanup()` after window shutdown. See [WinForms](WinForms.md) and [WPF](WPF.md) for the complete ownership sequence.
 
 ## 10. Recommendations for Recording Changes
 

@@ -1,6 +1,6 @@
 # EntityLayerPen User Guide
 
-> API reference: Sirius3 Core/UI 1.17.2 (public features)
+> Sirius3 Core/UI 1.18.0 API reference
 
 [English](LayerPenUserManual.md) | [한국어](LayerPenUserManual.koKR.md) | [All guides](README.md)
 
@@ -539,10 +539,10 @@ The above example processes only Sky Writing and Variable Delay. If you use ALC 
 
 1. The project copies the common [`demos/config.ini`](../demos/config.ini) to `config.ini` in the output folder.
 2. Start the library with `Core.Initialize()`.
-3. `EditorHelper.CreateDevices` read the INI settings and generates RTC, Laser, DIO, PowerMeter and Marker.
-4. Register the device to the editor with `SiriusEditorControl.RegisterDevices`.
-5. Complete the processing with `marker.Ready(document, view, rtc, laser, powerMeter)`.
-6. When closing, fix the device and the UI and call `Core.Cleanup()`.
+3. Check `EditorHelper.CreateDevices` before registering the returned devices through `SiriusEditorControl.RegisterDevices`. On failure the helper releases its partial results and clears the outputs.
+4. Require `marker.Ready(document, view, rtc, laser, powerMeter)` to succeed. A regeneration failure prevents preparation.
+5. In [editor_pen](../demos/editor_pen/Form1.cs), the event-handler button attaches both pen callbacks while the marker is idle. The page buttons call `marker.Reset()` and then `marker.Ready(document)`. If both calls succeed and the current document and marker are ready, the demo calls `await marker.Start(page)` for the requested page.
+6. At shutdown, await `DisposeDevices()`, detach the demo callbacks and release the host-owned document before `Core.Cleanup()`.
 
 ### Key Code
 

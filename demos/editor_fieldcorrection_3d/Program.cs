@@ -27,8 +27,8 @@ namespace Demos
             SpiralLab.Sirius3.Core.Initialize();
             try
             {
-                using var form = new Form1();
-                Application.Run(form);
+                using (var form = new Form1())
+                    Application.Run(form);
             }
             finally
             {

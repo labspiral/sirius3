@@ -66,7 +66,7 @@ Ngôn ngữ: [English](README.md) · [한국어](README.koKR.md) · [简体中�
    - G-code (`.gcode`, `.ngc`): đường chạy dao CNC và laser.
    - CXF/LFF/FNT/DOT: phông chữ ngoài cho SiriusText.
 - Giao tiếp từ xa và dữ liệu động
-   - Điểm cuối TCP/IP, nối tiếp (RS-232), WebSocket và MQTT để điều khiển bộ đánh dấu và truy cập dữ liệu
+   - Điều khiển bộ đánh dấu và truy cập dữ liệu qua TCP/IP, cổng nối tiếp (RS-232), WebSocket hoặc MQTT 5.0
    - Máy chủ HTTP MCP tích hợp để AI hỗ trợ đăng ký trình chỉnh sửa, chỉnh sửa tài liệu và đối tượng, mô phỏng và điều khiển thiết bị đã đăng ký
    - Chuyển đổi dữ liệu văn bản và mã vạch bằng sự kiện, tệp, độ lệch, đối tượng liên kết và script C#
 - Tài liệu, trình chỉnh sửa và mô phỏng

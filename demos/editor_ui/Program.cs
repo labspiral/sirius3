@@ -24,10 +24,12 @@ namespace Demos
             Thread.CurrentThread.CurrentCulture = cultureInfo;
             Thread.CurrentThread.CurrentUICulture = cultureInfo;
 
-            if (!SpiralLab.Sirius3.Core.Initialize())
-                return;
+            bool licensed = SpiralLab.Sirius3.Core.Initialize();
             try
             {
+                if (!licensed)
+                    return;
+
                 // Use Form2 for multiple device sets.
                 using (var form = new Form1())
                     Application.Run(form);

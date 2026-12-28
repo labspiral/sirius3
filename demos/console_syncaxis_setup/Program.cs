@@ -53,39 +53,59 @@ namespace Demos
             Thread.CurrentThread.CurrentCulture = cultureInfo;
             Thread.CurrentThread.CurrentUICulture = cultureInfo;
 
-            SpiralLab.Sirius3.Core.Initialize();
+            try
+            {
+                SpiralLab.Sirius3.Core.Initialize();
+                try
+                {
+                    RunConsole();
+                }
+                finally
+                {
+                    SpiralLab.Sirius3.Core.Cleanup();
+                }
+            }
+            catch (Exception error)
+            {
+                Console.Error.WriteLine($"syncAXIS demo failed. {error.Message}");
+                Environment.ExitCode = 1;
+            }
+        }
 
-            bool success = true;
-
+        static void RunConsole()
+        {
             // Create devices manually (or can be created by EditorHelper.CreateDevices)
-
 
             // XML configuration file
             string configXmlFileName = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "syncaxis", "syncAXISConfig.xml");
 
+            // Keep the scanner alive until the laser has been released.
             // Create syncAXIS(XL-SCAN) controller
-            var rtc = ScannerFactory.CreateRtc6SyncAxis(0, configXmlFileName);
+            using var rtc = ScannerFactory.CreateRtc6SyncAxis(0, configXmlFileName);
 
             // Initialize XL-SCAN controller
-            success &= rtc.Initialize();
-            Debug.Assert(success);
+            if (!rtc.Initialize())
+                throw new InvalidOperationException($"Could not initialize syncAXIS with {configXmlFileName}.");
 
-            // 50KHz, 2 usec
-            rtc.CtlFrequency(50 * 1000, 2);
+            // 50 kHz, 2 microseconds
+            if (!rtc.CtlFrequency(50 * 1000, 2))
+                throw new InvalidOperationException("Could not set the syncAXIS frequency.");
             // 10 mm/s
-            rtc.CtlSpeed(10, 10);
+            if (!rtc.CtlSpeed(10, 10))
+                throw new InvalidOperationException("Could not set the syncAXIS speeds.");
 
             // Create virtual laser source with max 20W
             double maxPowerWatt = 20;
-            var laser = LaserFactory.CreateVirtual(0, maxPowerWatt, PowerControlMethods.Unknown);
+            using var laser = LaserFactory.CreateVirtual(0, maxPowerWatt, PowerControlMethods.Unknown);
 
             // Assign RTC into laser
             laser.Scanner = rtc;
             // Initialize laser
-            success &= laser.Initialize();
+            if (!laser.Initialize())
+                throw new InvalidOperationException("Could not initialize the virtual laser.");
             // Default power as 10 %
-            success &= laser.CtlPower(maxPowerWatt * 0.1);
-            Debug.Assert(success);
+            if (!laser.CtlPower(maxPowerWatt * 0.1))
+                throw new InvalidOperationException("Could not set the virtual laser power.");
 
             ConsoleKeyInfo key;
             do
@@ -209,11 +229,6 @@ namespace Demos
                 }
                 Console.WriteLine(Environment.NewLine);
             } while (true);
-
-            rtc.Dispose();
-            laser.Dispose();
-
-            SpiralLab.Sirius3.Core.Cleanup();
         }
 
         /// <summary>
@@ -759,44 +774,40 @@ namespace Demos
         {
             var exeFileName = Config.SyncAxisViewerProgramPath;
             string simulatedFileName = Path.Combine(Config.SyncAxisSimulateFilePath, rtcSyncAxis.SimulationFileName);
-            if (File.Exists(simulatedFileName))
+            if (!File.Exists(simulatedFileName))
             {
-                Console.WriteLine($"Trying to open syncAXIS Viewer: {simulatedFileName}");
-                Task.Run(() =>
-                {
-                    ProcessStartInfo startInfo = new ProcessStartInfo();
-                    startInfo.WorkingDirectory = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "syncaxis", "Tools", "syncAXIS_Viewer");
-                    startInfo.CreateNoWindow = false;
-                    startInfo.UseShellExecute = false;
-                    startInfo.FileName = Config.SyncAxisViewerProgramPath;
-                    startInfo.WindowStyle = ProcessWindowStyle.Normal;
-                    startInfo.Arguments = "-a";//string.Empty;
-                    if (!string.IsNullOrEmpty(simulatedFileName))
-                        startInfo.Arguments = Path.Combine(Config.SyncAxisSimulateFilePath, simulatedFileName);
-                    try
-                    {
-                        using (var proc = Process.Start(startInfo))
-                        {
-                            proc.WaitForExit();
-                        }
-                    }
-                    catch (Exception ex)
-                    {
-                        Logger.Log( LogLevel.Error , ex.Message);
-                    }
-                });
+                Console.Error.WriteLine($"Simulation file not found. {simulatedFileName}");
+                return;
+            }
+
+            Console.WriteLine($"Trying to open syncAXIS Viewer: {simulatedFileName}");
+            try
+            {
+                ProcessStartInfo startInfo = new ProcessStartInfo();
+                startInfo.WorkingDirectory = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "syncaxis", "Tools", "syncAXIS_Viewer");
+                startInfo.CreateNoWindow = false;
+                startInfo.UseShellExecute = false;
+                startInfo.FileName = exeFileName;
+                startInfo.WindowStyle = ProcessWindowStyle.Normal;
+                startInfo.Arguments = $"\"{simulatedFileName}\"";
+                // Release the process handle immediately. The viewer runs independently.
+                using var viewer = Process.Start(startInfo);
+            }
+            catch (Exception ex)
+            {
+                Logger.Log(LogLevel.Error, ex.Message);
             }
         }
+
         /// <summary>
         /// Print characteristic for last executed job
         /// </summary>
         /// <param name="rtc"></param>
         static void PrintJobCharacteristic(Rtc6SyncAxis rtc)
         {
-            int counts = rtc.JobHistory.Length;
-            if (counts > 0)
+            var history = rtc.JobHistory;
+            if (history.Length > 0 && history[history.Length - 1] is JobSyncAxis lastJob)
             {
-                var lastJob = rtc.JobHistory[counts - 1] as JobSyncAxis;
                 Console.WriteLine($"Job ID: [{lastJob.ID}]. Name= {lastJob.Name}. Result= {lastJob.Result}. Exec Time= {lastJob.ExecutionTime}s. Started= {lastJob.StartTime}. Ended= {lastJob.EndTime}");
                 Console.WriteLine($"Scanner Utilization: {lastJob.UtilizedScanner}");
                 Console.WriteLine($"Scanner Position Max: {lastJob.Characteristic.Scanner.ScanPosMax} mm");
@@ -806,7 +817,7 @@ namespace Demos
                 Console.WriteLine($"Stage Velocity Max: {lastJob.Characteristic.Stage.StageVelMax} mm/s");
                 Console.WriteLine($"Stage Accelation Max: {lastJob.Characteristic.Stage.StageAccMax} (mm/s²)");
                 Console.WriteLine($"Stage Jerk Max: {lastJob.Characteristic.Stage.StageJerkMax} (mm/s³)");
-                for (int i = 0; i < rtc.StageCounts; i++)
+                for (int i = 0; i < Math.Min(rtc.StageCounts, lastJob.UtilizedStages.Length); i++)
                     Console.WriteLine($"Stage{i + 1} Utilization: {lastJob.UtilizedStages[i]}");
             }
         }

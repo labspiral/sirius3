@@ -1,6 +1,6 @@
 # [User Manual] Processing Route Simulation
 
-> API reference: Sirius3 Core/UI 1.17.2 (public features)
+> Sirius3 Core/UI 1.18.0 API reference
 
 [English](SimulationUserManual.md) | [한국어](SimulationUserManual.koKR.md) | [All guides](README.md)
 
@@ -12,20 +12,11 @@ Processing order, jump routes, processing speed sensation, etc. can be reviewed 
 
 
 
-## 2. Execute the simulation (IDocument.ActSimulateStart)
+## 2. Start and stop playback
 
-Control the simulation through the IDocument.
+Pass the editor's view, a nonempty `IEntity[]` and the assigned marker to `IDocument.ActSimulateStart`. The editor uses `document.Selected`. An API caller can supply another array. Playback visits entries in array order and skips entries that do not implement `IMarkerable`. Keep the document and targets unchanged during playback.
 
-The Method.
-   - ActSimulateStart(view, entities, marker, simulationSpeed)
-       - view: the IView object that will be simulated out
-       - entities: Entities to simulate; a selected-entity simulation is also supported
-       - Markers: Markers device abstracting interface
-       - SimulationSpeed: Simulation Playing Speed (Slow, Normal, Fast)
-
-Simulation stop (ActSimulateStop)
-   - Stop the running simulation immediately and restore the view to the original state.
-
+The returned `Task` covers playback. A second call while `IsSimulationWorking` is true changes the speed of the current run and returns without replacing the targets. The default is `Normal`.
 
 ## 3. Editor commands
 
@@ -37,30 +28,34 @@ must own focus; text fields keep their normal editing commands.
 Simulation is display-only. It is separate from Marker Preview and Marker Start,
 which can move scanners or operate real hardware.
 
-## 4. Check Simulation Status
+## 4. Check simulation status
 
-   - IDocument.IsSimulationWorking: Returns whether the current simulation is in operation. When this state is true, the usual editing task may be limited.
+`IsSimulationWorking` tracks playback. `OnSimulationStarted` and `OnSimulationEnded` can run on a worker thread. Dispatch UI updates to the owning window. The end event also runs after cancellation or path generation errors. Check the log if playback ends unexpectedly.
 
-   - In Sirius3 1.11.10 or later, path markers remain a fixed size on screen. Beam and optional debris effects help distinguish Jump and Mark motion.
-   - In Sirius3 1.11.14 or higher, the ESC immediately stops the simulation, and the Virtual RTC Abort is repeated during the closing cleaning, or the normal Virtual Laser stop is not recorded as an error.
-
+Screen-sized path markers, the beam and optional debris effects distinguish jumps from marking moves. Use `Slow` to inspect transitions. Playback speed does not predict job duration.
 
 ## 5. Public API example
 
-```csharp
-if (!document.IsSimulationWorking && document.Selected.Length > 0)
-    await document.ActSimulateStart(view, document.Selected, marker,
-        IDocument.SimulationSpeeds.Normal);
+Call `PlaySelectionAsync` from the start handler and `StopPlayback` from a separate stop handler. Awaiting the start task lets the UI accept a stop request.
 
-// Stop the active simulation when requested.
-document.ActSimulateStop();
+```csharp
+async Task PlaySelectionAsync()
+{
+    var targets = document.Selected;
+    if (marker == null || marker.IsBusy || view == null ||
+        document.IsSimulationWorking || targets == null || targets.Length == 0 ||
+        !document.ActRegen())
+        return;
+
+    await document.ActSimulateStart(view, targets, marker,
+        IDocument.SimulationSpeeds.Normal);
+}
+
+void StopPlayback() => document.ActSimulateStop();
 ```
 
-Pass the application's assigned view and ready marker. Simulation uses the
-selected source paths and processing order; it does not alter the recipe.
+## 6. Switching documents and closing the host
 
-## 6. Cautions
+`ActSimulateStop()` returns `false` when there is no active run to cancel. A `true` result acknowledges a stop request. The worker may still be finishing, so await the original playback task before replacing the document or closing its view. `ActSimulateStop(false)` suppresses the final redraw during shutdown.
 
-   - Entity Selection Required: One or more entities must be selected to run the simulation (see Document.Selected)
-   - Device settings: Simulations use the internal markers (IMarker) logic, so the markers objects must be normally assigned.
-   - Rendering performance: In Slow mode, you can check the on/off state and the jump range of the laser very accurately, but it can take a long time if the entire route is long.
+The document owns its virtual simulation devices. The host remains responsible for its assigned marker, view and document. See [document lifetime](DocumentUserManual.md).

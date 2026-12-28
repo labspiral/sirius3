@@ -1,6 +1,6 @@
 # RTC Laser Marker Control User Manual
 
-> API 기준: Sirius3 Core/UI 1.17.2 (공개 기능)
+> Sirius3 Core/UI 1.18.0 API 기준
 
 [English](MarkerUserManual.md) | [한국어](MarkerUserManual.koKR.md) | [전체 안내서](README.koKR.md)
 
@@ -9,52 +9,54 @@
 
 본 매뉴얼은 SCANLAB RTC 제어기를 사용하여 레이저 가공(마킹)을 수행하는 Sirius3 MarkerRtc 및 MarkerRtcControl의 사용 방법을 설명합니다. 이 시스템은 도면에 배치된 엔티티(도형)들을 실제 가공 리스트로 변환하여 RTC 카드로 전송하고 실행하는 역할을 합니다.
 
-## 2. 마킹 대상 설정 (Mark Targets)
+## 2. 가공 대상
 
-가공할 엔티티의 범위를 선택할 수 있습니다.
-- All (전체): 현재 문서 페이지 내의 모든 가공 가능한 엔티티를 순차적으로 마킹합니다.
-- Selected (선택): 사용자가 마우스로 선택한 특정 엔티티들만 마킹합니다. (미리보기 시 유용)
+**All**은 요청한 페이지의 가공 가능한 엔티티를 처리하고 **Selected**는 선택한 엔티티만 처리합니다.
 
-## 3. 마킹 절차 및 순서 (Mark Procedures) - 중요
+## 3. 가공 순서
 
-다중 오프셋(배열 가공) 시 가공 효율을 결정하는 중요한 설정입니다.
-- Layer First (레이어 우선): 
-  - 방식: 오프셋 1번 위치에서 전체 레이어 가공 -> 오프셋 2번 위치에서 전체 레이어 가공...
-  - 특징: 한 제품을 완전히 가공한 후 다음 제품으로 이동하는 일반적인 방식입니다.
-- Offset First (오프셋 우선): 
-  - 방식: 레이어 1번을 모든 오프셋 위치에서 가공 -> 레이어 2번을 모든 오프셋 위치에서 가공...
-  - 특징: 툴 교체(공구 교환)나 특정 파라미터 유지가 중요한 경우 사용됩니다.
+- **LayerFirst**는 한 오프셋 위치에서 모든 레이어를 처리한 후 다음 위치로 이동합니다.
+- **OffsetFirst**는 한 레이어를 모든 오프셋 위치에서 처리한 후 다음 레이어로 넘어갑니다.
 
-## 4. 하드웨어 상태 및 안전 확인 (Health Checks)
+## 4. 장비 점검
 
-가공 시작 전 RTC 카드 및 스캐너의 물리적 상태를 자동으로 체크하도록 설정할 수 있습니다.
-- Check Temp: 스캐너 헤드의 온도가 정상 범위인지 확인합니다.
-- Check Power: 스캐너 전원 공급이 안정적인지 확인합니다.
-- Check Position Ack: 스캐너가 지령된 궤적을 정상적으로 추종하는지(오차 범위 내) 확인합니다.
+설치한 스캔헤드가 지원하는 온도, 전원과 위치 응답 검사를 활성화합니다. 광로, 방호 장치와 인터록은 별도로 확인하십시오.
 
-## 5. 주요 기능 버튼 (Action Buttons)
+## 5. 가공 시작
 
-- Start: 설정된 조건에 따라 실제 레이저 마킹을 시작합니다.
-- Stop: 진행 중인 가공을 즉시 중단합니다. (RTC List Abort 명령 수행)
-- Preview: 실제 레이저를 쏘지 않고 가이드 레이저(Red Pointer)를 사용하여 선택한 엔티티의 외곽 영역(Bounding Box)을 반복 표시합니다. 위치 확인 시 필수 기능입니다.
-- Reset: RTC 카드 및 레이저 소스의 에러 상태를 초기화합니다.
+스캐너, 레이저와 마커를 초기화하고 편집기에 등록한 동일한 장치로 `Ready(document, view, scanner, laser, powerMeter)`의 결과를 확인합니다. 단축형 `Ready(document)`는 기존 장치 연결을 사용해 문서를 준비합니다. 마커가 사용 중이거나 문서 재생성에 실패하면 준비가 거부될 수 있습니다. 다음 예제는 장치 연결과 작업자 승인이 끝난 경우에 사용하십시오.
 
-## 6. 리스트 버퍼 및 측정 (List & Measurement)
+```csharp
+using SpiralLab.Sirius3.Document;
+using SpiralLab.Sirius3.Marker;
+using System.Threading.Tasks;
 
-- List Buffer: 'Auto' 또는 'Single' 버퍼 모드를 선택합니다. 대량의 데이터 가공 시 하드웨어 메모리 활용 방식을 결정합니다.
-- Measurement Plot: 가공 중 발생하는 스캐너 위치, 속도, 레이저 상태 등의 실시간 데이터를 RTC 내부 메모리에 기록하고, 가공 완료 후 그래프로 시각화합니다. 가공 품질 분석 및 디버깅에 매우 유용합니다.
+async Task<bool> MarkPageAsync(IMarker marker, IDocument document, DocumentPages page)
+{
+    if (marker == null || document == null || marker.IsBusy || document.IsSimulationWorking)
+        return false;
+    if (!marker.Ready(document) || !object.ReferenceEquals(marker.Document, document)
+        || !document.IsReady || document.IsSimulationWorking || !marker.IsReady
+        || marker.IsBusy || marker.IsError)
+        return false;
 
-## 7. 상태 표시등 (Status Indicators)
+    return await marker.Start(page);
+}
+```
 
-- Ready: 하드웨어가 초기화되어 가공 준비가 된 상태 (녹색).
-- Busy: 현재 가공이 진행 중이거나 리스트가 실행 중인 상태 (황색 점멸).
-- Error: 하드웨어 또는 소프트웨어에 치명적인 오류가 발생한 상태 (적색).
+`Start()`의 기본 페이지는 `DocumentPages.Page1`입니다. 현재 페이지를 가공하려면 `document.Page`를 명시적으로 전달합니다. 확인 대화상자를 닫은 후 대상을 다시 확인하십시오. 호출부에서 예외를 처리하고 작업을 기다리는 동안 중지 기능을 사용할 수 있도록 합니다.
 
-## 8. 주의 사항 (Cautions)
+## 6. 버퍼와 계측
 
-- 가공 중(Busy 상태)에는 마킹 절차나 대상을 변경할 수 없습니다.
-- 'Stop' 클릭 시 스캐너는 원점(0,0)으로 복귀하며, 가공 중이던 리스트는 취소됩니다.
-- 실제 가공 전 반드시 'Preview' 기능을 통해 가공 위치와 범위를 육안으로 확인하십시오.
+모든 명령이 버퍼에 들어갈 때만 `Single`을 사용합니다. `Auto`는 명령을 나누어 전송할 수 있습니다. 그래프가 필요하면 가공할 도형 앞뒤에 계측 엔티티를 배치하고 `IsMeasurementPlot`을 활성화합니다. [계측 안내서](MeasurementUserManual.koKR.md)를 참조하십시오.
+
+## 7. 상태와 완료 판단
+
+`IsReady`, `IsBusy`, `IsError`는 현재 상태를 나타냅니다. `Start(page)`를 기다린 후 반환된 성공 여부를 확인하십시오. 시작이 거부되면 `OnStarted`와 `OnEnded`가 발생하지 않고 `false`가 반환될 수 있습니다. 화면 변경은 UI 스레드에서 수행하고 임시 이벤트 구독은 `finally`에서 해제합니다.
+
+## 8. 중지, 리셋과 미리보기
+
+취소할 때는 `marker.Stop()`을 기다립니다. 실패하거나 제한 시간을 넘기면 스캐너와 레이저 상태를 점검하십시오. 중지 후 원점 복귀는 보장되지 않으므로 재개 전에 실제 위치를 확인합니다. 문제를 해결하고 리셋이 필요한 경우 같은 마커가 대기 상태인지 확인한 뒤 `Reset()`을 호출하고 결과를 확인합니다. 가이드 미리보기로 선택 영역의 경계를 확인하고 장비 이동 범위는 별도로 점검하십시오.
 
 ## 9. 스크립트 (Script)
 
@@ -85,7 +87,7 @@ IMarker syncMarker = MarkerFactory.CreateSyncAxis(0);
 
 Fast는 제출 방식의 차이이며 물리 스캔이 반드시 빨라진다는 보장은 아닙니다. 구현을 바꿀 때 필요한 레이어별 설정과 컨트롤러 capability를 확인합니다. 일반 RTC Marker를 syncAXIS Job Marker 대신 사용하지 않습니다. 팩토리 선택만으로 Scanner·Stage·Laser 운전 준비가 끝나지는 않습니다.
 
-`Start`가 작업을 받아들였다고 가공이 완료된 것은 아닙니다. `IsBusy`, 오류와 `OnStarted`·`OnEnded`로 수명·완료를 확인합니다. 호스트 이벤트 Handler는 실시간 하드웨어 트리거가 아닙니다.
+새 마커는 등록 전에 `Initialize()`의 결과를 확인하십시오. 사용자 마커로 교체할 때는 사용하지 않는 팩토리 인스턴스를 해제합니다. 등록 후에는 편집기의 `DisposeDevices()` 완료를 기다린 뒤 문서를 해제하고 Core를 정리합니다.
 
 ## 11. 공개 Marker 소스
 

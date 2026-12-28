@@ -36,6 +36,10 @@ namespace Demos
     /// </summary>
     public partial class Form1 : Form
     {
+        private bool initializationFailed;
+
+        private volatile bool cleanupStarted;
+
 
         System.Windows.Forms.Timer timer = new System.Windows.Forms.Timer();
 
@@ -48,19 +52,23 @@ namespace Demos
             InitializeComponent();
             this.Load += Form1_Load;
             bool closeAfterCleanup = false;
-            bool cleanupStarted = false;
             this.FormClosing += async (s, e) =>
             {
                 if (closeAfterCleanup) return;
                 e.Cancel = true;
                 if (cleanupStarted) return;
-                var dlgResult = System.Windows.Forms.MessageBox.Show(this, $"Do you really want to terminate program ?", "WARNING", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
+                var dlgResult = initializationFailed ? DialogResult.Yes : System.Windows.Forms.MessageBox.Show(this, $"Do you really want to terminate program ?", "WARNING", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
                 if (dlgResult != DialogResult.Yes)
                 {
                     e.Cancel = true;
                     return;
                 }
                 cleanupStarted = true;
+                timer.Stop();
+                timer.Tick -= Timer_Tick;
+                var input = siriusEditorControl1.DIExt1;
+                if (input != null)
+                    input.OnChanged -= DIExt1_OnChanged;
                 await System.Threading.Tasks.Task.Yield();
                 try
                 {
@@ -74,10 +82,6 @@ namespace Demos
                     var doc = siriusEditorControl1.Document;
                     siriusEditorControl1.Document = null;
                     doc?.Dispose();
-
-                    // Clean up SIRIUS3 library
-                    // SIRIUS3 라이브러리 정리
-                    SpiralLab.Sirius3.Core.Cleanup();
                 }
                 catch (Exception exception)
                 {
@@ -103,13 +107,27 @@ namespace Demos
         {
             // Create devices
             // 장치 생성
-            EditorHelper.CreateDevices(out IRtc rtc, out ILaser laser, out IDInput dInExt1, out IDInput dInLaserPort, out IDOutput dOutExt1, out IDOutput dOutExt2, out IDOutput dOutLaserPort, out IPowerMeter powerMeter, out IMarker marker);
+            if (!EditorHelper.CreateDevices(out IRtc rtc, out ILaser laser, out IDInput dInExt1, out IDInput dInLaserPort, out IDOutput dOutExt1, out IDOutput dOutExt2, out IDOutput dOutLaserPort, out IPowerMeter powerMeter, out IMarker marker))
+            {
+                initializationFailed = true;
+                System.Windows.Forms.MessageBox.Show(this, "Device or marker initialization failed. Check the configuration and log.",
+                    "Sirius3", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                Close();
+                return;
+            }
 
             RenameDIOs(dInExt1, dOutExt1, siriusEditorControl1);
 
             siriusEditorControl1.RegisterDevices(rtc, laser, powerMeter, dInExt1, dInLaserPort, dOutExt1, dOutExt2, dOutLaserPort, marker);
 
-            marker.Ready(siriusEditorControl1.Document, siriusEditorControl1.View, rtc, laser, powerMeter);
+            if (!marker.Ready(siriusEditorControl1.Document, siriusEditorControl1.View, rtc, laser, powerMeter))
+            {
+                initializationFailed = true;
+                System.Windows.Forms.MessageBox.Show(this, "Device or marker initialization failed. Check the configuration and log.",
+                    "Sirius3", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                Close();
+                return;
+            }
 
             CreateSampleData();
 
@@ -193,7 +211,7 @@ namespace Demos
 
         void Timer_Tick(object sender, EventArgs e)
         {
-            if (this.IsDisposed || !this.IsHandleCreated)
+            if (cleanupStarted || Disposing || IsDisposed || !IsHandleCreated)
                 return;
             UpdateDIOStatus();
         }
@@ -206,7 +224,7 @@ namespace Demos
 
             dInExt1?.Update();
 
-            if (null != dOutExt1)
+            if (!cleanupStarted && marker != null && dOutExt1 != null)
             {
                 //D.Out
                 if (marker.IsReady)
@@ -226,65 +244,79 @@ namespace Demos
                 dOutExt1.Update();
             }
         }
-        private void DIExt1_OnChanged(SpiralLab.Sirius3.IO.IDInput dInput, int bitNo, SignalEdges edge)
+        private async void DIExt1_OnChanged(SpiralLab.Sirius3.IO.IDInput dInput, int bitNo, SignalEdges edge)
         {
             var document = siriusEditorControl1.Document;
             var marker = siriusEditorControl1.Marker;
-            if (null == marker)
+            if (null == marker || cleanupStarted || IsDisposed || Disposing || dInput != siriusEditorControl1.DIExt1)
+                return;
+            if (bitNo != 2 && bitNo != 3 && (document == null || marker.IsBusy || document.IsSimulationWorking))
                 return;
          
-            switch (bitNo)
+            try
             {
-                case 0: //start page1
-                    if (edge == SignalEdges.High)
-                    {
-                        Logger.Log(LogLevel.Information , "trying to start mark for page1 by external dio");
-                        marker.Ready(document);
-                        marker.Start(DocumentPages.Page1);
-                    }
-                    break;
-                case 1: //start page2
-                    if (edge == SignalEdges.High)
-                    {
-                        Logger.Log(LogLevel.Information, "trying to start mark for page2 by external dio");
-                        marker.Ready(document);
-                        marker.Start(DocumentPages.Page2);
-                    }
-                    break;
-                case 2: //stop
-                    if (edge == SignalEdges.High)
-                    {
-                        Logger.Log(LogLevel.Information, "trying to stop marker by external dio");
-                        marker.Stop();
-                    }
-                    break;
-                case 3: //reset
-                    if (edge == SignalEdges.High)
-                    {
-                        Logger.Log(LogLevel.Information, "trying to reset marker by external dio");
-                        marker.Reset();
-                    }
-                    break;
-                case 15: // open external file and try to mark
-                    if (edge == SignalEdges.High)
-                    {
-                        Logger.Log(LogLevel.Information, "trying to mark field corretion by external dio");
-                        string fileName = Path.Combine(SpiralLab.Sirius3.Config.RecipePath, "cal_100mm_5x5.sirius3");
-                        if (!File.Exists(fileName))
+                switch (bitNo)
+                {
+                    case 0: //start page1
+                        if (edge == SignalEdges.High)
                         {
-                            Logger.Log(LogLevel.Error, $"file not found: {fileName}");
-                            break;
+                            Logger.Log(LogLevel.Information , "trying to start mark for page1 by external dio");
+                            if (marker.Ready(document) && !cleanupStarted && !Disposing && !IsDisposed &&
+                                marker == siriusEditorControl1.Marker && dInput == siriusEditorControl1.DIExt1)
+                                await marker.Start(DocumentPages.Page1);
                         }
-                        if (!document.ActOpen(fileName))
+                        break;
+                    case 1: //start page2
+                        if (edge == SignalEdges.High)
                         {
-                            Logger.Log(LogLevel.Error, $"fail to open external file: {fileName}");
-                            break;
+                            Logger.Log(LogLevel.Information, "trying to start mark for page2 by external dio");
+                            if (marker.Ready(document) && !cleanupStarted && !Disposing && !IsDisposed &&
+                                marker == siriusEditorControl1.Marker && dInput == siriusEditorControl1.DIExt1)
+                                await marker.Start(DocumentPages.Page2);
                         }
+                        break;
+                    case 2: //stop
+                        if (edge == SignalEdges.High)
+                        {
+                            Logger.Log(LogLevel.Information, "trying to stop marker by external dio");
+                            if (!await marker.Stop())
+                                Logger.Log(LogLevel.Error, "External DIO marker stop failed.");
+                        }
+                        break;
+                    case 3: //reset
+                        if (edge == SignalEdges.High)
+                        {
+                            Logger.Log(LogLevel.Information, "trying to reset marker by external dio");
+                            if (!marker.Reset())
+                                Logger.Log(LogLevel.Error, "External DIO marker reset failed.");
+                        }
+                        break;
+                    case 15: // open external file and try to mark
+                        if (edge == SignalEdges.High)
+                        {
+                            Logger.Log(LogLevel.Information, "trying to mark field corretion by external dio");
+                            string fileName = Path.Combine(SpiralLab.Sirius3.Config.RecipePath, "cal_100mm_5x5.sirius3");
+                            if (!File.Exists(fileName))
+                            {
+                                Logger.Log(LogLevel.Error, $"file not found: {fileName}");
+                                break;
+                            }
+                            if (!document.ActOpen(fileName))
+                            {
+                                Logger.Log(LogLevel.Error, $"fail to open external file: {fileName}");
+                                break;
+                            }
 
-                        marker.Ready(document);
-                        marker.Start(DocumentPages.Page1);
-                    }
-                    break;
+                            if (marker.Ready(document) && !cleanupStarted && !Disposing && !IsDisposed &&
+                                marker == siriusEditorControl1.Marker && dInput == siriusEditorControl1.DIExt1)
+                                await marker.Start(DocumentPages.Page1);
+                        }
+                        break;
+                }
+            }
+            catch (Exception exception)
+            {
+                Logger.Log(LogLevel.Error, $"External DIO bit {bitNo} failed. {exception}");
             }
         }
     }

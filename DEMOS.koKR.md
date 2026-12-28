@@ -210,8 +210,68 @@ MoF(Marking on the fly) 기능은 외부 이동물체에서 발생하는 엔코�
 
 ## editor_remote
 
-원격 통신 (시리얼, TCP/IP, 웹소켓, MQTT)으로 연결을 시도하고, 외부 시스템을 통해 마커, 오프셋, 개체 값 읽고 쓰기 등의 조작을 통신을 통해 처리하는 데모 프로그램입니다.
-여기에서는 웹소켓을 활용한 예제를 보여주고 있습니다.
+SpiralLab.Sirius3.UI 1.18.0+ · MQTT 5 · Remote
+
+MQTT 5 실습은 `config.ini`에서 `PROTOCOL=MQTT`를 선택하세요. WebSocket 실습은 `PROTOCOL=WEB`을 사용합니다. 편집기마다 아래 두 설정 중 하나를 선택하세요. 네 토픽을 직접 지정하면 접두사보다 우선합니다.
+
+Sirius3의 Remote 옵션이 필요합니다. 편집기에 `TOPIC_PREFIX=equipment/laser01`을 설정하고 HMI와 편집기를 같은 브로커에 연결하세요. 편집기마다 다른 접두사를 사용하세요.
+
+```ini
+[REMOTE0]
+PROTOCOL=MQTT
+BROKER_ADDRESS=127.0.0.1
+BROKER_PORT=1883
+TOPIC_PREFIX=equipment/laser01
+```
+
+```ini
+TOPIC_COMMAND=equipment/laser01/command
+TOPIC_RESULT=equipment/laser01/result
+TOPIC_STATE=equipment/laser01/state
+TOPIC_EVENT=equipment/laser01/event
+```
+
+```csharp
+var remote = RemoteFactory.CreateMqtt(0, "Laser01", marker,
+    "127.0.0.1", 1883, "equipment/laser01");
+editor.Remote = remote;
+if (!await remote.Start()) return;
+```
+
+```csharp
+var remote = RemoteFactory.CreateMqtt(0, "Laser01", marker,
+    "127.0.0.1", 1883,
+    commandTopic: "equipment/laser01/command",
+    resultTopic:  "equipment/laser01/result",
+    stateTopic:   "equipment/laser01/state",
+    eventTopic:   "equipment/laser01/event");
+editor.Remote = remote;
+if (!await remote.Start()) return;
+```
+
+`equipment/laser01/result` · `equipment/laser01/state` · `equipment/laser01/event`
+
+먼저 아래 토픽을 구독하세요. State는 최근 모드와 상태, Result는 요청 ID별 결과, Event는 가공 시작과 종료를 알려줍니다. 보존을 끄고 아래 토픽에 조회 메시지를 보내세요. online이 true인지 확인합니다. 요청마다 새 ID를 사용하세요.
+
+```text
+equipment/laser01/command   {"id":"q1","command":"Status"}
+equipment/laser01/result    {"id":"q1","command":"Status","outcome":"Snapshot","reason":""}
+```
+
+설비 조건을 확인한 뒤에만 명령을 허용하세요. 시작하려면 Remote와 Ready가 필요합니다. 1~4 중 한 페이지를 지정하고 명령을 하나씩 보냅니다.
+
+```text
+command → {"id":"run-1","command":"Start","page":1}
+result  ← {"id":"run-1","command":"Start","outcome":"Accepted","reason":""}
+event   ← {"id":"run-1","name":"Started"}
+event   ← {"id":"run-1","name":"Ended","success":true,"elapsedSeconds":1.23}
+```
+
+`Open`은 번호로 등록된 레시피만 엽니다. `Start`에는 1~4 중 한 페이지를 지정하세요. `Stop`에는 새 ID를 씁니다. `Ended`에는 원래 `Start`의 ID가 담깁니다. 가공 중에는 `Reset`과 `Open`을 거절합니다.
+
+> 신뢰한 클라이언트만 허용하고 명령은 보존하지 마세요. 비상 정지와 인터록은 소프트웨어 Stop 명령과 독립적으로 유지하세요.
+
+[RealLink2](https://github.com/labspiral/reallink2)
 
 ## editor_remote_mcp
 

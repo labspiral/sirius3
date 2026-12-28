@@ -1,57 +1,43 @@
 # RTC Stepper Motor Control User Manual
 
-> API reference: Sirius3 Core/UI 1.17.2 (public features)
+> Sirius3 Core/UI 1.18.0 API reference
 
 [English](StepperMotorUserManual.md) | [한국어](StepperMotorUserManual.koKR.md) | [All guides](README.md)
 
+## 1. Axis setup
 
-## 1. Overview
+Use an RTC5 or RTC6 with a commissioned STEPPER port and a compatible external motor driver. Check `IRtcStepper` support before configuring the two axes. The [editor_steppermotor demo](../demos/editor_steppermotor/Form1.cs) uses two linear axes at 4,000 steps/mm. These values are examples.
 
-This guide explains how Sirius3 `StepperControl` drives up to two motors through the Stepper Port on a SCANLAB RTC5/6 controller. Typical uses include rotary-index motion and step-and-repeat positioning of an XY stage.
+| Axis setting | Linear axis | Rotary axis |
+|---|---|---|
+| `StepperScaleUnits` | `StepperUnits.MilliMeter` | `StepperUnits.Degree` |
+| `StepperScaleFactors` | Steps per mm | Steps per full revolution (360°) |
+| Position and tolerance | mm | degrees |
+| Velocity | mm/s | degrees/s |
 
-## 2. System Preparation and Setup (Setup)
+Check axis direction, gear ratio, microstepping, available travel, switch wiring and brake behavior before requesting motion.
 
-- The STEPPER port on the back of the RTC card must be connected with a steper driver.
-- Setup of unit measurement: Supports the MilliMeter (linear axis) or Degree (conversion) units for each separation.
-- Scale Factor: The number of steps required to move 1mm (or 360 degrees) must be accurately set and the coordinate movement is possible.
+## 2. Homing
 
-## 3. Status Monitoring (Status Indicators)
+Choose direction, first and second approach speeds, back-off distances and the coordinate assigned at the reference point. The first pass finds the switch. After backing away, a slower second pass refines the reference. `CtlStepperReferenceRun` returns `Task<bool>` and takes its timeout in seconds. The demo uses `SpiralLab.Sirius3.UI.Config.StepperReferenceRunTimeOut`.
 
-You can check the real-time state of each engine at the top of the UI.
-- Pos/Vel: Current absolute position and motion speed.
-- Busy: Locations move or climb when the processing command is being performed.
-- Init: The reference run is ongoing.
-- Limit: When the limit switch is detected, it scrolls in red.
-- Home (L): Indicates that homing completed successfully and the coordinate system was initialized.
+Keep Move disabled while homing. Await the result and confirm a valid reference before requesting an absolute move. Treat failure, cancellation and timeout as an unconfirmed home. Use `OnStepperInitialized` for notifications and marshal UI changes to the form's thread.
 
-## 4. Reference Run / Homing
+In the [stepper demo](../demos/editor_steppermotor/Form1.cs), **Home** starts a reference run on axis 1. `OnStepperInitialized(false)` can also fire at the start of a run. The demo awaits the result of `CtlStepperReferenceRun` and enables **Move** only after successful homing on the same scanner.
 
-For accurate position control, complete a reference run (homing) before operation.
-- First navigation (Vel 1): move to the specified direction and browse the limit switch.
-- Separation and Secondary Navigation (Vel 2): After switch detection, it is out as much as the determined tolerance (Tolerance), then low-speed accurately re-switch to establish the source point position.
-- Home Position: Enter the coordinate value to be given to that point after the navigation is completed.
+**Move** requests an absolute position only after the velocity setting succeeds. The demo waits for `CtlStepperMoveWait` before accepting another move. Home the axis again after **Stop** or a failed operation. Closing the window waits for the operation to finish before releasing the devices. A close request does not stop the axis.
 
-## 5. Movement Control
+## 3. Movement and monitoring
 
-- Enable: Recognize or block the drive stream of the engine. (not that the fixed turn is dissolved when check off)
-- Disable Switch: If you need an infinite rotation of 360 degrees, like a rotation, you can set it to ignore the limit switch detection.
-- Move List: You can manage coordinates and speeds you frequently use up to 20 lists.
-  - Absolute: Go to the set source point standard to the absolute coordinate.
-  - Relative: Move by the specified distance from the current position.
-  - Drag-and-Drop: It is possible to draw and change the item order in the list by mouse.
+Select an absolute coordinate or a relative displacement. Check `CtlStepperVelocity` before calling `CtlStepperMove`. Skip the move if speed setup fails. With a zero wait time the command returns immediately. Monitor Busy, initialization, limit state and reported position before advancing. The reported step position alone cannot detect lost motion.
 
-## 6. Safety Warnings (Safe Warnings)
+The WinForms panel stores up to 20 named moves per axis and supports drag-and-drop ordering. Review restored settings after changing drivers or mechanics. Saved values do not establish a current reference. The demo's Prepare action adds move and wait entities before the sample geometry. Running that document can move real axes.
 
-1) Step-out Note: The RTC card’s Step-Control feature does not include the ‘Ramp-down’ feature.
-A sharp speed change can cause the engine’s deforestation, so use the filter function of the hardware driver itself or set the appropriate speed in the software.
-2) Emergency Abortion Independence: The processing stop command (CtlAbort) of the RTC card does not stop the operations of the steper engine.
-In emergency situations, you must click on the 'STOP' button separately or call the `CtlStepperMoveStop` command to force the motor pulse output to block.
-3) Holding Torque Disappearance: When the engine Enable is disabled (Reset), the current in the engine is blocked and the power to keep the position disappears.
-At the time of the Zack (direct) control, the axis may be flowed by the wire, so be careful (confirm whether there is a brake function).
+## 4. Stop and close
 
-## 7. Data Persistence
+Use the axis Stop button or `CtlStepperMoveStop` with the intended `StepperCombinedAxes` selection. A marking-list abort alone cannot be relied upon to stop the stepper. Verify standstill before handling the mechanism. Close the application only after any pending homing request has settled and detach event handlers before releasing devices.
 
-- The input source point return parameters and Move List data are automatically stored in the Windows Register and will be retained even when the program is restarted.
+Provide independent travel limits and an emergency stop. Avoid abrupt speed changes and check driver ramp settings. Disabling a drive can remove holding torque. Secure vertical or gravity-loaded axes before changing the enable state.
 
 ---
 2026 Copyright (c) SpiralLAB. All rights reserved.

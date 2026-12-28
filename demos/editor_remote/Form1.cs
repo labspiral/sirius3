@@ -1,154 +1,140 @@
 ﻿using System;
-using SpiralLab.Sirius3.Document;
-using SpiralLab.Sirius3.Scanner;
-using SpiralLab.Sirius3.IO;
-using SpiralLab.Sirius3.Scanner.Rtc;
-using SpiralLab.Sirius3.PowerMeter;
-using SpiralLab.Sirius3.Laser;
-using SpiralLab.Sirius3.Marker;
-using SpiralLab.Sirius3.Entity;
-using System.Text;
-using SpiralLab.Sirius3.Entity.Hatch;
-using Microsoft.Extensions.Logging;
-using SpiralLab.Sirius3;
 using System.Diagnostics;
-
-#if OPENTK3
-using OpenTK;
-using DVec2 = OpenTK.Vector2d;
-using DVec3 = OpenTK.Vector3d;
-using DVec4 = OpenTK.Vector4d;
-using DMat3 = OpenTK.Matrix3d;
-using DMat4 = OpenTK.Matrix4d;
-#elif OPENTK4
-using OpenTK.Mathematics;
-using DVec2 = OpenTK.Mathematics.Vector2d;
-using DVec3 = OpenTK.Mathematics.Vector3d;
-using DVec4 = OpenTK.Mathematics.Vector4d;
-using DMat3 = OpenTK.Mathematics.Matrix3d;
-using DMat4 = OpenTK.Mathematics.Matrix4d;
-#endif
+using System.IO;
+using System.Threading.Tasks;
+using System.Windows.Forms;
+using SpiralLab.Sirius3.Marker;
+using SpiralLab.Sirius3.Remote;
 
 namespace Demos
 {
     /// <summary>
-    /// Remote control demo (TCP/IP, Serial, WebSocket, MQTT, etc.)
-    /// 원격 제어 데모 (TCP/IP, 시리얼, 웹소켓, MQTT 등)
+    /// Start the remote endpoint selected in config.ini and keep it attached to the editor.<br/>
+    /// config.ini에서 선택한 원격 통신을 시작하고 편집기에 연결합니다.
     /// </summary>
     public partial class Form1 : Form
     {
+        private Task startup = Task.CompletedTask;
+        private bool initializationFailed;
+        private bool closing;
+        private bool cleanedUp;
 
         /// <summary>
-        /// Form constructor
-        /// 폼 생성자
+        /// Create the form. Device setup runs when the editor loads.<br/>
+        /// 폼을 만듭니다. 편집기를 열 때 장치를 준비합니다.
         /// </summary>
         public Form1()
         {
-            // Initialize SIRIUS3 library
-            // SIRIUS3 라이브러리 초기화
-            SpiralLab.Sirius3.Core.Initialize();
-
             InitializeComponent();
-            this.Load += Form1_Load;
-            bool closeAfterCleanup = false;
-            bool cleanupStarted = false;
-            this.FormClosing += async (s, e) =>
-            {
-                if (closeAfterCleanup) return;
-                e.Cancel = true;
-                if (cleanupStarted) return;
-                var dlgResult = MessageBox.Show(this, $"Do you really want to terminate program ?", "WARNING", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
-                if (dlgResult != DialogResult.Yes)
-                {
-                    e.Cancel = true;
-                    return;
-                }
-                cleanupStarted = true;
-                await System.Threading.Tasks.Task.Yield();
-                try
-                {
-                    // Dispose instances
-                    // 인스턴스 해제
-                    try { await siriusEditorControl1.DisposeDevices(); }
-                    catch (Exception deviceException) { System.Diagnostics.Trace.WriteLine(deviceException); }
-
-                    // Dispose document
-                    // 문서 해제
-                    var doc = siriusEditorControl1.Document;
-                    siriusEditorControl1.Document = null;
-                    doc?.Dispose();
-
-                    // Clean up SIRIUS3 library
-                    // SIRIUS3 라이브러리 정리
-                    SpiralLab.Sirius3.Core.Cleanup();
-                }
-                catch (Exception exception)
-                {
-                    System.Diagnostics.Trace.WriteLine(exception);
-                }
-                finally
-                {
-                    closeAfterCleanup = true;
-                    Close();
-                }
-            };
+            Load += Form1_Load;
+            FormClosing += Form1_FormClosing;
         }
 
-        /// <summary>
-        /// Form load
-        /// 폼 로드
-        /// </summary>
-        /// <param name="sender"></param>
-        /// <param name="e"></param>
         private void Form1_Load(object sender, EventArgs e)
         {
-            // Create devices
-            // 장치 생성
-            EditorHelper.CreateDevices(out IRtc rtc, out ILaser laser, out IDInput dInExt1, out IDInput dInLaserPort, out IDOutput dOutExt1, out IDOutput dOutExt2, out IDOutput dOutLaserPort, out IPowerMeter powerMeter, out IMarker marker);
-
-            // Register devices to control
-            // 컨트롤에 장치 등록
-            siriusEditorControl1.RegisterDevices(rtc, laser, powerMeter, dInExt1, dInLaserPort, dOutExt1, dOutExt2, dOutLaserPort, marker);
-
-            // Ready marker
-            // 마커 준비
-            marker.Ready(siriusEditorControl1.Document, siriusEditorControl1.View, rtc, laser, powerMeter);
-
-            // Create remote control device (Protocol defined in config.ini)
-            // 원격 제어 장치 생성 (config.ini에 정의된 프로토콜 사용)
-            if (EditorHelper.CreateRemote(marker, out var remote))
+            if (!EditorHelper.CreateDevices(out var rtc, out var laser,
+                out var input, out var laserInput, out var output1, out var output2,
+                out var laserOutput, out var meter, out var marker))
             {
-                // Note: Running as Administrator might be required for some protocols (e.g., HTTP/WebSocket)
-                // 참고: 일부 프로토콜(예: HTTP/웹소켓)의 경우 관리자 권한 실행이 필요할 수 있습니다.
-                
-                // remote.Start(); // Usually started inside CreateRemote helper / 보통 CreateRemote 내부에서 시작됨
+                initializationFailed = true;
+                ShowError("Device initialization failed.", "장치 초기화에 실패했습니다.");
+                Close();
+                return;
+            }
 
-                // Set remote control instance to editor control
-                // 편집기 컨트롤에 원격 제어 인스턴스 설정
+            siriusEditorControl1.RegisterDevices(rtc, laser, meter, input, laserInput,
+                output1, output2, laserOutput, marker);
+            if (!marker.Ready(siriusEditorControl1.Document, siriusEditorControl1.View, rtc, laser, meter))
+            {
+                initializationFailed = true;
+                ShowError("Marker preparation failed.", "마커 준비에 실패했습니다.");
+                Close();
+                return;
+            }
+            startup = StartRemoteAsync(marker);
+        }
+
+        private async Task StartRemoteAsync(IMarker marker)
+        {
+            try
+            {
+                // For MQTT the editor connects directly to the broker. Start() does not start marking.
+                // MQTT에서는 편집기가 브로커에 직접 연결합니다. Start()는 통신만 시작합니다.
+                if (!EditorHelper.CreateRemote(marker, out var remote))
+                {
+                    ShowError("Check the protocol, port and topic names in [REMOTE0].", "[REMOTE0]의 프로토콜, 포트와 토픽 이름을 확인하세요.");
+                    return;
+                }
                 siriusEditorControl1.Remote = remote;
+                if (!await remote.Start())
+                {
+                    ShowError("Check [REMOTE0] and the editor log.", "[REMOTE0] 설정과 편집기 로그를 확인하세요.");
+                    return;
+                }
+                if (closing) return;
 
-                // Open the sample HTML client for WebSocket demo
-                // 웹소켓 데모를 위한 샘플 HTML 클라이언트 열기
-                var dir = AppDomain.CurrentDomain.BaseDirectory;
-                string filePath = System.IO.Path.Combine(dir, "Remote_WebSocket_Demo.html");
-                OpenHtml(filePath);
+                if (remote is RemoteMqtt mqtt)
+                {
+                    // From a second client, subscribe first. Send a fresh Status ID with Retain off.
+                    // 다른 클라이언트에서 먼저 구독하고, 보존을 끈 채 새 ID로 상태를 조회하세요.
+                    Text += $" · MQTT 5 · {mqtt.BrokerIp}:{mqtt.BrokerPort} · {mqtt.CommandTopic}";
+                    Trace.WriteLine($"Subscribe: {mqtt.ResultTopic}, {mqtt.StateTopic}, {mqtt.EventTopic}");
+                    Trace.WriteLine($"Publish: {mqtt.CommandTopic} (Retain=false)");
+                    Trace.WriteLine($"{{\"id\":\"{Guid.NewGuid():N}\",\"command\":\"Status\"}}");
+                }
+                if (remote is RemoteWebSocketServer)
+                {
+                    // The HTML client speaks the WebSocket text protocol.
+                    // HTML 클라이언트는 WebSocket 텍스트 프로토콜을 사용합니다.
+                    string file = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Remote_WebSocket_Demo.html");
+                    Process.Start(new ProcessStartInfo(file) { UseShellExecute = true })?.Dispose();
+                }
+            }
+            catch (Exception error)
+            {
+                Trace.TraceError(error.ToString());
+                ShowError(error.Message, error.Message);
             }
         }
 
-        /// <summary>
-        /// Open HTML file in default browser
-        /// 기본 브라우저에서 HTML 파일 열기
-        /// </summary>
-        /// <param name="path"></param>
-        public static void OpenHtml(string path)
+        private void ShowError(string english, string korean)
         {
-            var psi = new ProcessStartInfo
-            {
-                FileName = path,           
-                UseShellExecute = true     
-            };
+            if (closing) return;
+            string message = System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "ko"
+                ? korean : english;
+            MessageBox.Show(this, message + Environment.NewLine + EditorHelper.ConfigFileName,
+                "Sirius3 Remote", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        }
 
-            Process.Start(psi);
+        private async void Form1_FormClosing(object sender, FormClosingEventArgs e)
+        {
+            if (cleanedUp) return;
+            e.Cancel = true;
+            if (closing) return;
+            if (!initializationFailed && MessageBox.Show(this, "Do you want to exit?", "Sirius3 Remote",
+                MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+
+            closing = true;
+            await Task.Yield();
+            try
+            {
+                // Wait for the connection attempt. The editor stops Remote before releasing the marker.
+                // 연결 시도가 끝나면 편집기가 원격 통신을 중지하고 마커를 해제합니다.
+                await startup;
+                await siriusEditorControl1.DisposeDevices();
+            }
+            catch (Exception error)
+            {
+                Trace.TraceError(error.ToString());
+            }
+            finally
+            {
+                var document = siriusEditorControl1.Document;
+                siriusEditorControl1.Document = null;
+                document?.Dispose();
+                cleanedUp = true;
+                Close();
+            }
         }
     }
 }

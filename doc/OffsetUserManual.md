@@ -1,6 +1,6 @@
 # Marker Offset user manual
 
-> API reference: Sirius3 Core/UI 1.17.2 (public features)
+> Sirius3 Core/UI 1.18.0 API reference
 
 [English](OffsetUserManual.md) | [한국어](OffsetUserManual.koKR.md) | [All guides](README.md)
 
@@ -85,6 +85,10 @@ Only the configured separator is active for delimiter pairs; `&` and `;` are not
 Prepare and validate offsets before starting. Do not change locations or metadata while a marker is busy. Check marker events, completion status and conversion errors. Offset data is copied as a value; device and document lifetimes remain host-owned.
 
 Related guides: [TextConvert](TextConvert.md), [text](TextUserManual.md), [barcodes](BarcodeUserManual.md), [MoF](MarkingOnTheFlyUserManual.md).
+
+### Four-location example
+
+[editor_offset](../demos/editor_offset/Form1.cs) places the barcode at (−20, 20), (20, 20), (−20, −20) and (20, −20) mm. The rotation example applies 0°, 90°, 180° and 270° in that order. The change-data button uses `OnTextConvert` to generate a time and one-based location number for `MyBarcode`. It attaches the handler for that invocation and detaches it in `finally`, even when preparation fails before any end event. Use `TextConverters.Offset` when values come directly from `ExtensionData`.
 
 <a id="offset-callbacks"></a>
 

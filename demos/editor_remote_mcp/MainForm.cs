@@ -26,7 +26,7 @@ namespace Demos
 
         private void MainForm_Load(object sender, EventArgs e)
         {
-            EditorHelper.CreateDevices(
+            if (!EditorHelper.CreateDevices(
                 out IRtc rtc,
                 out ILaser laser,
                 out IDInput dInExt1,
@@ -35,7 +35,11 @@ namespace Demos
                 out IDOutput dOutExt2,
                 out IDOutput dOutLaserPort,
                 out IPowerMeter powerMeter,
-                out IMarker marker);
+                out IMarker marker))
+            {
+                statusValueLabel.Text = "Device initialization failed";
+                return;
+            }
 
             editorControl.RegisterDevices(
                 rtc,
@@ -47,6 +51,11 @@ namespace Demos
                 dOutExt2,
                 dOutLaserPort,
                 marker);
+            if (!marker.Ready(editorControl.Document, editorControl.View, rtc, laser, powerMeter))
+            {
+                statusValueLabel.Text = "Marker preparation failed";
+                return;
+            }
 
             // Create MCP server
             // AI 모델 연결을 위한 MCP(Model Context Protocol) 생성

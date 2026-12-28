@@ -91,17 +91,17 @@ OxyPlot
   소스    : https://github.com/oxyplot/oxyplot
   배포    : 관리형 WPF 2.2.0 구성 요소는 Debug 및 Release WPF 빌드에 내부 의존성으로 내장. SCANLAB 도구 파일은 별도
 
-Be.Windows.Forms.HexBox 1.6.1 / 2.1.0, MQTTnet 3.1.2 / 5.1.0.1559,
+Be.Windows.Forms.HexBox 1.6.1 / 2.1.0, MQTTnet 4.3.7.1207 / 5.2.0.1603,
 BinaryKits.Zpl.Viewer 1.3.1 / BinaryKits.Zpl.Label 3.3.1
   라이선스: MIT
 
 SkiaSharp 및 HarfBuzzSharp
-  버전    : SkiaSharp 3.119.1, HarfBuzzSharp 8.3.1.2
+  버전    : SkiaSharp 4.159.0, HarfBuzzSharp 15.0.0.100
   라이선스: MIT 및 네이티브 자산의 업스트림 제3자 고지
   소스    : https://github.com/mono/SkiaSharp
   포함    : ANGLE, HarfBuzz, Skia, etc1, gif, libpng, DNG SDK, expat,
             FreeType, ICU, imgui, jsoncpp, libjpeg-turbo, libwebp,
-            libmicrohttpd, piex, SDL, sfntly, SPIR-V Headers/Tools, zlib
+            piex, SDL, sfntly, SPIR-V Headers/Tools, zlib
   고지    : 변경하지 않은 업스트림 고지 전문은 THIRD-PARTY-NOTICES.txt의
             SkiaSharp 및 HarfBuzzSharp 절에 수록되어 있습니다.
 
@@ -131,7 +131,7 @@ PdfPig
   배포    : SpiralLab.Sirius3.UI Debug 및 Release 빌드와 Release 패키지에 포함됩니다.
 
 PDFium native (bblanchon.PDFium.Win32)
-  버전    : 157.0.8100 (157.0.8100.0)
+  버전    : 162.0.8230 (162.0.8230.0)
   라이선스: 패키지 메타데이터는 Apache-2.0이며, 네이티브 릴리스에는 빌드
             프로젝트의 MIT 고지, PDFium BSD 고지 및 포함 라이브러리의 라이선스가 있습니다.
   소스    : https://github.com/bblanchon/pdfium-binaries

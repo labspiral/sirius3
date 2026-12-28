@@ -52,6 +52,8 @@
 
 	<!-- For all targets -->
 	<ItemGroup>
+	  <None Include="..\..\doc\Remote\README.md" Link="MQTT.md" />
+	  <None Include="..\..\doc\Remote\README.koKR.md" Link="MQTT.koKR.md" />
 	  <None Update="Remote_WebSocket_Demo.html">
 	    <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
 	  </None>
@@ -60,7 +62,7 @@
 	<ItemGroup>
 		<PackageReference Include="Microsoft.Extensions.Logging.Abstractions" Version="10.0.10" />
 		<PackageReference Include="Microsoft.Extensions.Logging" Version="10.0.10" />
-		<PackageReference Include="Microsoft.Bcl.AsyncInterfaces" Version="10.0.10" />
+		<PackageReference Include="Microsoft.Bcl.AsyncInterfaces" Version="10.0.16" />
 		<PackageReference Include="Newtonsoft.Json" Version="13.0.4" />
 		<PackageReference Include="SpiralLab.Sirius3.Dependencies" Version="1.*" />
 		<PackageReference Include="SpiralLab.Sirius3" Version="1.*" />

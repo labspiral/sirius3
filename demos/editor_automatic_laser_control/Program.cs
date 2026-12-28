@@ -26,12 +26,15 @@ namespace Demos
             Thread.CurrentThread.CurrentUICulture = cultureInfo;
 
             SpiralLab.Sirius3.Core.Initialize();
-
-
-            Application.Run(new Form1());
-
-
-            SpiralLab.Sirius3.Core.Cleanup();
+            try
+            {
+                using (var form = new Form1())
+                    Application.Run(form);
+            }
+            finally
+            {
+                SpiralLab.Sirius3.Core.Cleanup();
+            }
         }
     }
 }

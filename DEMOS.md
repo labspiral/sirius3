@@ -208,8 +208,68 @@ Additionally, `my_powermap.cs` is open-source code for the actual mapping, verif
 
 ## editor_remote
 
-This is a demo program that attempts to establish a connection via remote communication (serial, TCP/IP, WebSockets, MQTT) and handles operations such as reading and writing markers, offsets, and object values through external systems.
-Here, we are showing an example that uses WebSockets.
+SpiralLab.Sirius3.UI 1.18.0+ · MQTT 5 · Remote
+
+Choose `PROTOCOL=MQTT` in `config.ini` for the MQTT 5 example. The WebSocket example uses `PROTOCOL=WEB`. Use one of the following settings per editor. Four explicit names override the prefix.
+
+Use the Sirius3 Remote option. Set `TOPIC_PREFIX=equipment/laser01` in the editor. Connect the HMI and editor to the same broker. Choose a different prefix for each editor.
+
+```ini
+[REMOTE0]
+PROTOCOL=MQTT
+BROKER_ADDRESS=127.0.0.1
+BROKER_PORT=1883
+TOPIC_PREFIX=equipment/laser01
+```
+
+```ini
+TOPIC_COMMAND=equipment/laser01/command
+TOPIC_RESULT=equipment/laser01/result
+TOPIC_STATE=equipment/laser01/state
+TOPIC_EVENT=equipment/laser01/event
+```
+
+```csharp
+var remote = RemoteFactory.CreateMqtt(0, "Laser01", marker,
+    "127.0.0.1", 1883, "equipment/laser01");
+editor.Remote = remote;
+if (!await remote.Start()) return;
+```
+
+```csharp
+var remote = RemoteFactory.CreateMqtt(0, "Laser01", marker,
+    "127.0.0.1", 1883,
+    commandTopic: "equipment/laser01/command",
+    resultTopic:  "equipment/laser01/result",
+    stateTopic:   "equipment/laser01/state",
+    eventTopic:   "equipment/laser01/event");
+editor.Remote = remote;
+if (!await remote.Start()) return;
+```
+
+`equipment/laser01/result` · `equipment/laser01/state` · `equipment/laser01/event`
+
+Subscribe before sending. State reports the latest mode and status. Result carries your request ID. Event reports the start and end of marking. Publish this query with Retain off. Check that online is true. Use a new ID each time.
+
+```text
+equipment/laser01/command   {"id":"q1","command":"Status"}
+equipment/laser01/result    {"id":"q1","command":"Status","outcome":"Snapshot","reason":""}
+```
+
+Only enable commands for a verified setup. Start requires Remote and Ready. Choose one page from 1 to 4. Send one command at a time.
+
+```text
+command → {"id":"run-1","command":"Start","page":1}
+result  ← {"id":"run-1","command":"Start","outcome":"Accepted","reason":""}
+event   ← {"id":"run-1","name":"Started"}
+event   ← {"id":"run-1","name":"Ended","success":true,"elapsedSeconds":1.23}
+```
+
+`Open` loads only a numbered recipe. `Start` requires a page from 1 to 4. `Stop` gets its own ID. `Ended` keeps the `Start` ID. `Reset` and `Open` are blocked during marking.
+
+> Allow only trusted clients. Keep Retain off for commands. Keep emergency stops and interlocks independent of the software Stop command.
+
+[RealLink2](https://github.com/labspiral/reallink2)
 
 ## editor_remote_mcp
 

@@ -1,12 +1,12 @@
 # Sirius3 WPF integration guide
 
-> API reference: Sirius3 Core/UI 1.17.2 (public features)
+> Sirius3 Core/UI 1.18.0 API reference
 
 [English](WPF.md) | [한국어](WPF.koKR.md) | [WinForms](WinForms.md) | [All guides](README.md)
 
 ## 1. Packages and demo projects
 
-WPF editor controls ship in `SpiralLab.Sirius3.UI`; install compatible published `SpiralLab.Sirius3`, `SpiralLab.Sirius3.UI`, and `SpiralLab.Sirius3.Dependencies` packages. Both WinForms and WPF are available in the distributed UI assembly. Sirius3 1.17.0 provides native WPF editor/device panels, Grip editing and PDF page import, together with asynchronous remote/MCP cleanup and mesh texture rendering.
+The `SpiralLab.Sirius3.UI` assembly contains WinForms and WPF controls. Use compatible `SpiralLab.Sirius3`, `SpiralLab.Sirius3.UI` and `SpiralLab.Sirius3.Dependencies` packages. Demos that compile the current [helper.cs](../demos/helper.cs) require Core/UI 1.18.0 or later for the [direct MQTT overloads](Remote/README.md), even when another protocol is selected.
 
 The public WPF demos require Visual Studio 2022 or later and target `net481;net8.0-windows;net9.0-windows`. The library additionally supports `net10.0-windows`, which is not a current demo target.
 
@@ -78,22 +78,27 @@ Package controls use namespace `SpiralLab.Sirius3.UI.WPF`:
 
 The public-source `wpf_editor_ui` controls use namespace `Demos`; use its local XAML namespace when customizing those copies. Sirius3 controls initialize their required theme resources themselves; a package consumer does not need to call `WPFThemeManager.Initialize()` separately.
 
-Call `Core.Initialize()` before creating the Window and editor. Set the UI culture before `InitializeComponent()`. Pair successful Core initialization with one `Core.Cleanup()` after window/device cleanup. The public `App.xaml.cs` and `MainWindow.xaml.cs` show this application/window ownership split.
+Call `Core.Initialize()` before creating the Window and editor. Set the UI culture before `InitializeComponent()`. A `false` return means Core has started in evaluation mode. Call `Core.Cleanup()` once after releasing windows and devices, even if you exit immediately because a license is required. The public `App.xaml.cs` and `MainWindow.xaml.cs` show this application/window ownership split.
 
 ## 4. Devices and editing workflow
 
 Read `config*.ini` and create and initialize the devices through the public [helper.cs](../demos/helper.cs) factory flow. Use virtual scanner, laser, and power-meter implementations when checking UI without equipment. In `Loaded`, guard initialization so unloading and reloading a page does not create another device set.
 
-After successful initialization, register the whole set on the window Dispatcher. The following fragment assumes initialized, host-owned device instances:
+Run this initialization step on the owning Dispatcher inside a startup error handler. The demo helper disposes any devices it created and clears its outputs on failure. Register only a successful set. Optional ports and the power meter can be null.
 
 ```csharp
+if (!EditorHelper.CreateDevices(out var rtc, out var laser,
+    out var diExt1, out var diLaserPort, out var doExt1, out var doExt2,
+    out var doLaserPort, out var powerMeter, out var marker))
+    throw new InvalidOperationException("Device initialization failed.");
+
 editor.RegisterDevices(rtc, laser, powerMeter,
     diExt1, diLaserPort, doExt1, doExt2, doLaserPort, marker);
-if (!marker.IsReady)
-    throw new InvalidOperationException("Marker is not ready.");
+if (!marker.Ready(editor.Document, editor.View, rtc, laser, powerMeter))
+    throw new InvalidOperationException("Marker preparation failed.");
 ```
 
-Registration connects the document and view and calls `Marker.Ready`. Check readiness and logs rather than calling it again. For the multi-editor, set `MaxDeviceCounts`, register each set with `RegisterDevices(index, ...)`, then call `SwitchDevices(index)`.
+`RegisterDevices` returns `void`. It calls `Ready` internally but does not expose the result. The [wpf_editor_ui](../demos/wpf_editor_ui/MainWindow.xaml.cs) demo checks the Boolean result of an explicit `Ready` call before continuing. `IsReady` also reflects current document and device status. If preparation fails, stop startup and follow the normal asynchronous shutdown path for registered devices. See [multiple device sets](SiriusMultiEditorUserManual.md).
 
 The editor, TreeView, and PropertyGrid share selection and document actions. Select an entity before editing it. EntityPen and EntityLayerPen have different roles: entity conditions control individual paths; layer conditions apply to the layer execution stage. Undo/Redo operates through document actions.
 
@@ -111,7 +116,7 @@ The current-mode/Initialize controls, per-step Create/Run/Stop/Reset, CT5 select
 
 The public WPF demos retain `vi-VN` and
 `es-ES`. Use the same [language and native deployment settings](WinForms.md#language-resources-and-native-assets).
-The 1.17.2 [3D calibration dialog](Correction3dUserManual.md#6-integrated-calibration-workflow)
+The 1.18.0 [3D calibration dialog](Correction3dUserManual.md#6-integrated-calibration-workflow)
 shares the five-step workflow with WinForms.
 
 ## 5. MCP on WPF

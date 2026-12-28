@@ -208,8 +208,68 @@ Crea y utiliza un mapa o tabla de compensación entre la salida de la fuente y l
 
 ## editor_remote
 
-Establece comunicación remota mediante serie, TCP/IP, WebSocket o MQTT para leer y escribir valores de marcadores, desplazamientos y entidades desde sistemas externos.
-El ejemplo utiliza WebSockets.
+SpiralLab.Sirius3.UI 1.18.0+ · MQTT 5 · Remote
+
+En `config.ini` elija `PROTOCOL=MQTT` para MQTT 5 o `PROTOCOL=WEB` para WebSocket. Use una de las dos configuraciones por editor. Los cuatro nombres explícitos tienen prioridad sobre el prefijo.
+
+Se requiere la opción Remote de Sirius3. Configure `TOPIC_PREFIX=equipment/laser01` en el editor y conecte la HMI y el editor al mismo bróker. Use un prefijo distinto para cada editor.
+
+```ini
+[REMOTE0]
+PROTOCOL=MQTT
+BROKER_ADDRESS=127.0.0.1
+BROKER_PORT=1883
+TOPIC_PREFIX=equipment/laser01
+```
+
+```ini
+TOPIC_COMMAND=equipment/laser01/command
+TOPIC_RESULT=equipment/laser01/result
+TOPIC_STATE=equipment/laser01/state
+TOPIC_EVENT=equipment/laser01/event
+```
+
+```csharp
+var remote = RemoteFactory.CreateMqtt(0, "Laser01", marker,
+    "127.0.0.1", 1883, "equipment/laser01");
+editor.Remote = remote;
+if (!await remote.Start()) return;
+```
+
+```csharp
+var remote = RemoteFactory.CreateMqtt(0, "Laser01", marker,
+    "127.0.0.1", 1883,
+    commandTopic: "equipment/laser01/command",
+    resultTopic:  "equipment/laser01/result",
+    stateTopic:   "equipment/laser01/state",
+    eventTopic:   "equipment/laser01/event");
+editor.Remote = remote;
+if (!await remote.Start()) return;
+```
+
+`equipment/laser01/result` · `equipment/laser01/state` · `equipment/laser01/event`
+
+Suscríbase primero. State muestra el modo y el estado, Result devuelve el ID y Event indica el inicio y el fin del marcado. Envíe la consulta sin retención. Compruebe que online sea true. Use un ID nuevo en cada solicitud.
+
+```text
+equipment/laser01/command   {"id":"q1","command":"Status"}
+equipment/laser01/result    {"id":"q1","command":"Status","outcome":"Snapshot","reason":""}
+```
+
+Habilite las órdenes tras comprobar el equipo. Start requiere Remote y Ready. Elija una página de 1 a 4 y envíe una orden cada vez.
+
+```text
+command → {"id":"run-1","command":"Start","page":1}
+result  ← {"id":"run-1","command":"Start","outcome":"Accepted","reason":""}
+event   ← {"id":"run-1","name":"Started"}
+event   ← {"id":"run-1","name":"Ended","success":true,"elapsedSeconds":1.23}
+```
+
+`Open` solo abre recetas numeradas. `Start` requiere una página del 1 al 4. `Stop` usa un ID nuevo. `Ended` conserva el ID de `Start`. Durante el marcado se rechazan `Reset` y `Open`.
+
+> Permita solo clientes de confianza. Desactive Retain en las órdenes. Mantenga la parada de emergencia y los enclavamientos independientes de la orden de software Stop.
+
+[RealLink2](https://github.com/labspiral/reallink2)
 
 ## editor_remote_mcp
 

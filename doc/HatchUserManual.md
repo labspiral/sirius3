@@ -1,6 +1,6 @@
 # IHatch and Hatchable Entities User Manual
 
-> API reference: Sirius3 Core/UI 1.17.2 (public features)
+> Sirius3 Core/UI 1.18.0 API reference
 
 [English](HatchUserManual.md) | [한국어](HatchUserManual.koKR.md) | [All guides](README.md)
 
@@ -158,6 +158,8 @@ An entity owns attached patterns. Direct Remove/Replace methods do not dispose r
 ## 10. SVG, clipping and diagnosis
 
 New SVG imports can add HatchLine when `UI.Config.IsSvgImportHatchEnabled = true`, using `SvgImportHatchInterval` (default 0.1 mm) and half that interval as boundary clearance. The policy applies to new imports; existing document patterns remain editable independently. See [import settings](Sirius3UIConfigUserManual.md).
+
+Use `IDocument.ActClip` with `ClipModes.Paths` to retain portions of existing paths. For a new filled outline with cutting edges, use `ClipModes.ClosedRegions` with compatible planar sources. Check the resulting boundaries and holes before applying a new pattern.
 
 `ClipOptions.IsIncludeHatches` includes existing active HatchLine/HatchPolygon machining paths as independent clipped entities. It preserves captured paths rather than reapplying hatch parameters to every tile. See [clipping](ClippingUserManual.md).
 

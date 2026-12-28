@@ -36,9 +36,11 @@ namespace Demos
     /// </summary>
     public partial class Form1 : Form
     {
+        private bool initializationFailed;
 
 
-        MyCamera myCamera = new MyCamera(0, "TestCamera");
+
+        readonly MyCamera myCamera = new MyCamera(0, "TestCamera");
 
 
 
@@ -57,7 +59,7 @@ namespace Demos
                 if (closeAfterCleanup) return;
                 e.Cancel = true;
                 if (cleanupStarted) return;
-                var dlgResult = MessageBox.Show(this, $"Do you really want to terminate program ?", "WARNING", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
+                var dlgResult = initializationFailed ? DialogResult.Yes : MessageBox.Show(this, $"Do you really want to terminate program ?", "WARNING", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
                 if (dlgResult != DialogResult.Yes)
                 {
                     // is marker need to abort ?
@@ -79,10 +81,6 @@ namespace Demos
                     var doc = siriusEditorControl1.Document;
                     siriusEditorControl1.Document = null;
                     doc?.Dispose();
-
-                    // Clean up SIRIUS3 library
-                    // SIRIUS3 라이브러리 정리
-                    SpiralLab.Sirius3.Core.Cleanup();
                 }
                 catch (Exception exception)
                 {
@@ -95,6 +93,8 @@ namespace Demos
                 }
             };
 
+            btnGrabImage.Enabled = false;
+            btnClear.Enabled = false;
             this.btnCreateStitchedImage.Click += BtnCreateStitchedImage_Click;
             this.btnGrabImage.Click += BtnGrabImage_Click;
             this.btnClear.Click += BtnClear_Click;
@@ -110,7 +110,14 @@ namespace Demos
         {
             // Create devices
             // 장치 생성
-            EditorHelper.CreateDevices(out IRtc rtc, out ILaser laser, out IDInput dInExt1, out IDInput dInLaserPort, out IDOutput dOutExt1, out IDOutput dOutExt2, out IDOutput dOutLaserPort, out IPowerMeter powerMeter, out IMarker marker);
+            if (!EditorHelper.CreateDevices(out IRtc rtc, out ILaser laser, out IDInput dInExt1, out IDInput dInLaserPort, out IDOutput dOutExt1, out IDOutput dOutExt2, out IDOutput dOutLaserPort, out IPowerMeter powerMeter, out IMarker marker))
+            {
+                initializationFailed = true;
+                System.Windows.Forms.MessageBox.Show(this, "Device or marker initialization failed. Check the configuration and log.",
+                    "Sirius3", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                Close();
+                return;
+            }
 
             // Register devices to control
             // 컨트롤에 장치 등록
@@ -118,47 +125,90 @@ namespace Demos
 
             // Ready marker
             // 마커 준비
-            marker.Ready(siriusEditorControl1.Document, siriusEditorControl1.View, rtc, laser, powerMeter);
+            if (!marker.Ready(siriusEditorControl1.Document, siriusEditorControl1.View, rtc, laser, powerMeter))
+            {
+                initializationFailed = true;
+                System.Windows.Forms.MessageBox.Show(this, "Device or marker initialization failed. Check the configuration and log.",
+                    "Sirius3", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                Close();
+                return;
+            }
         }
 
+
+        private void UpdateCaptureButtons(bool loading = false)
+        {
+            bool ready = !loading && ReferenceEquals(siriusEditorControl1.View?.StitchedImage?.Source, myCamera);
+            btnCreateStitchedImage.Enabled = !loading;
+            btnGrabImage.Enabled = ready;
+            btnClear.Enabled = ready;
+        }
 
         private void BtnCreateStitchedImage_Click(object sender, EventArgs e)
         {
             var view = siriusEditorControl1.View;
+            if (view == null || !btnCreateStitchedImage.Enabled)
+                return;
 
             // Create stitched image entity
             // 스티치 이미지 개체 생성
             var stitched = new EntityStitchedImage(
-                myCamera, 
+                myCamera,
                 MyCamera.Rows, MyCamera.Cols,
                 MyCamera.WidthPixels, MyCamera.HeightPixels,
                 MyCamera.FovWidth, MyCamera.FovHeight);
 
             view.StitchedImage = stitched;
+            UpdateCaptureButtons();
         }
 
-
-        private void BtnGrabImage_Click(object sender, EventArgs e)
+        private async void BtnGrabImage_Click(object sender, EventArgs e)
         {
-            Debug.Assert(myCamera != null);
-
             var view = siriusEditorControl1.View;
-            var scanner = siriusEditorControl1.Scanner;
+            var stitched = view?.StitchedImage;
+            if (!btnGrabImage.Enabled || !ReferenceEquals(stitched?.Source, myCamera))
+                return;
 
-            // Simulate continous grabbing an image from a camera 
-            // 카메라 이미지 취득을 외부 파일 로딩으로 시뮬레이션해서 테스트
-            myCamera.MoveAndGrabs(view.StitchedImage, scanner);
+            UpdateCaptureButtons(loading: true);
+            try
+            {
+                // Simulate grabbing images from a camera by opening image files.
+                // 카메라 이미지 취득을 외부 파일 로딩으로 시뮬레이션해서 테스트
+                string[] files;
+                using (var dialog = new OpenFileDialog())
+                {
+                    dialog.Title = $"Open {MyCamera.Rows * MyCamera.Cols} images of {MyCamera.WidthPixels}x{MyCamera.HeightPixels} pixels";
+                    dialog.Multiselect = true;
+                    dialog.Filter = "Image files (jpg, jpeg, bmp, png, gif, tif, tiff)|*.jpg;*.jpeg;*.bmp;*.png;*.gif;*.tif;*.tiff|All files (*.*)|*.*";
+                    if (dialog.ShowDialog(this) != DialogResult.OK)
+                        return;
+                    files = dialog.FileNames;
+                }
+
+                var scanner = siriusEditorControl1.Scanner;
+                await System.Threading.Tasks.Task.Run(() => myCamera.MoveAndGrabs(stitched, scanner, files));
+            }
+            catch (Exception ex)
+            {
+                Trace.WriteLine(ex);
+                if (!IsDisposed && !Disposing)
+                    MessageBox.Show(this, ex.Message, "Image capture", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
+            finally
+            {
+                if (!IsDisposed && !Disposing)
+                    UpdateCaptureButtons();
+            }
         }
 
         private void BtnClear_Click(object sender, EventArgs e)
         {
             var view = siriusEditorControl1.View;
-            Debug.Assert(view.StitchedImage != null);
-
+            var stitched = view?.StitchedImage;
             // Clear stitched image
             // 스티치 이미지 초기화
-            view.StitchedImage.ClearImages();
+            if (btnClear.Enabled && ReferenceEquals(stitched?.Source, myCamera))
+                stitched.ClearImages();
         }
-
     }
 }

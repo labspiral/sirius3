@@ -63,7 +63,7 @@ Eine Windows/.NET-Plattform für die präzise Laserbearbeitung. Sie verbindet SC
   - G-code (`.gcode`, `.ngc`): CNC- und Laserbearbeitungspfade.
   - CXF/LFF/FNT/DOT: externe Schriften für SiriusText.
 - Fernkommunikation und dynamische Daten
-  - TCP/IP, seriell (RS-232), WebSocket und MQTT für Markersteuerung und Datenzugriff
+  - Markersteuerung und Datenzugriff über TCP/IP, serielle Schnittstelle (RS-232), WebSocket oder MQTT 5.0
   - Eingebetteter HTTP-MCP-Server für KI-gestützte Editorregistrierung, Dokument- und Entitätsbearbeitung, Simulation sowie Steuerung registrierter Geräte
   - Ereignis-, Datei-, Offset-, Verknüpfungs- und C#-Skriptkonvertierung für Text- und Barcodedaten
 - Dokumente, Editoren und Simulation

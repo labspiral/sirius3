@@ -1,6 +1,6 @@
 # RTC6 syncAXIS (XL-SCAN) Setup and Usage Guide
 
-> API reference: Sirius3 Core/UI 1.17.2 (public features)
+> Sirius3 Core/UI 1.18.0 API reference
 
 [English](Rtc6SyncaxisUserManual.md) | [한국어](Rtc6SyncaxisUserManual.koKR.md) | [All guides](README.md)
 
@@ -77,11 +77,9 @@ Do not confuse the SLEC Unit ID/FOLLOWCH values written in `SlecEtherCATNodeID` 
 
 Install Package uses the corresponding Version XML Schema and syncAXIS Configurator to verify the graphics, tag, units and range. XML does not mean that even passing the Schema scan is in accordance with the specifications of the actual Stage, Scanner, Laser. Contrast the device manufacturer’s specifications and the actual Wiring separately.
 
-## 4. Sirius3 folder and config_syncaxis.ini
+## 4. Editor configuration
 
-Public demo finds XML under `SpiralLab.Sirius3.Config.SyncAxisPath` The default value is the `syncaxis` folder in the application Base Directory.
-
-The key items of `demos/config_syncaxis.ini` are as follows.
+The x64 [editor_syncaxis](../demos/editor_syncaxis/Form1.cs) sets the [shared helper](../demos/helper.cs) to use [config_syncaxis.ini](../demos/config_syncaxis.ini) beside the application. For device 0 it reads the following settings.
 
 ```ini
 [RTC0]
@@ -89,79 +87,50 @@ TYPE = SyncAxis
 CONFIG_XML = syncAXISConfig.xml
 ```
 
-`EditorHelper.CreateDevices` read the `CONFIG_XML` value and combines the path as follows:
+The helper resolves `CONFIG_XML` under `SpiralLab.Sirius3.Config.SyncAxisPath`, normally the application's `syncaxis` folder. The XML selects the equipment, operating mode, motion limits and correction files. Check `CreateDevices` before registration. The form checks `marker.Ready` with the registered scanner, laser, document and view, and closes on setup failure.
 
-```csharp
-string configXmlFilePath = Path.Combine(
-    SpiralLab.Sirius3.Config.SyncAxisPath,
-    configXmlFileName);
+## 5. Direct initialization
 
-IRtc rtc = ScannerFactory.CreateRtc6SyncAxis(rtcId, configXmlFilePath);
-bool success = rtc.Initialize();
-```
+The x64 [console_syncaxis_setup](../demos/console_syncaxis_setup/Program.cs) reads `syncaxis/syncAXISConfig.xml` directly from the application directory. It does not use the editor INI. **Set SimulationMode to true in the XML before initialization.** A later check or menu selection cannot undo an initial hardware connection. Simulation still requires the matching USB dongle and license.
 
-Thus, the basic deployment structure is the following.
+The following standalone example checks initialization and the resulting mode without submitting a job.
 
-```text
-Application.exe
-config_syncaxis.ini
-syncaxis/
-  syncAXISConfig.xml
-  Tools/
-    syncAXIS_Viewer/
-```
-
-INI tells you which XML to choose, and the actual Stage, Scanner, Laser configuration and Security Limit are defined by XML.
-
-## 5. Direct Creation and Initialization
-
-`demos/console_syncaxis_setup/Program.cs` is an example of creating `Rtc6SyncAxis` directly without using `EditorHelper`.
-
-Set `SimulationMode=true` in the XML before executing this example. A mode change after Initialize cannot undo an initial connection made in hardware mode.
+This example requires a valid license. If `Core.Initialize()` returns `false`, Core has started in evaluation mode. Call `Core.Cleanup()` once before exiting.
 
 ```csharp
 using System;
 using System.IO;
 using SpiralLab.Sirius3.Scanner;
-using SpiralLab.Sirius3.Scanner.Rtc;
+using SpiralLab.Sirius3.Scanner.Rtc.SyncAxis;
 
-bool coreInitialized = false;
-Rtc6SyncAxis rtc = null;
+if (!SpiralLab.Sirius3.Core.IsRunningPlatform64)
+    throw new PlatformNotSupportedException("syncAXIS requires x64.");
+
+string xml = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "syncaxis", "syncAXISConfig.xml");
+if (!File.Exists(xml))
+    throw new FileNotFoundException("Missing syncAXIS configuration.", xml);
+
+if (!SpiralLab.Sirius3.Core.Initialize())
+{
+    SpiralLab.Sirius3.Core.Cleanup();
+    throw new InvalidOperationException("A valid license is required for this example.");
+}
 
 try
 {
-    coreInitialized = SpiralLab.Sirius3.Core.Initialize();
-    if (!coreInitialized)
-        throw new InvalidOperationException("Sirius3 initialization failed.");
-
-    if (!SpiralLab.Sirius3.Core.IsRunningPlatform64)
-        throw new PlatformNotSupportedException("syncAXIS requires an x64 runtime.");
-
-    string xml = Path.Combine(
-        AppDomain.CurrentDomain.BaseDirectory,
-        "syncaxis",
-        "syncAXISConfig.xml");
-
-    if (!File.Exists(xml))
-        throw new FileNotFoundException("The syncAXIS configuration file was not found.", xml);
-
-    rtc = ScannerFactory.CreateRtc6SyncAxis(0, xml);
-    if (!rtc.Initialize())
-        throw new InvalidOperationException("syncAXIS initialization failed.");
-
-    // XML must already specify SimulationMode=true before Initialize.
-    if (!rtc.CtlSimulationMode(true))
-        throw new InvalidOperationException("Failed to switch to Simulation Mode.");
+    using (Rtc6SyncAxis rtc = ScannerFactory.CreateRtc6SyncAxis(0, xml))
+    {
+        if (!rtc.Initialize() || !rtc.IsSimulationMode)
+            throw new InvalidOperationException("Check syncAXIS initialization and simulation mode.");
+    }
 }
 finally
 {
-    rtc?.Dispose();
-    if (coreInitialized)
-        SpiralLab.Sirius3.Core.Cleanup();
+    SpiralLab.Sirius3.Core.Cleanup();
 }
 ```
 
-`Initialize()` read XML, creates Native Configuration Handle, prepares Callback and the internal state. Successful return means that you read XML and created the Software Instance. Hardware is safe, Calibration quality or does not prove real processing completion.
+For the full console sample, also check initialization of the scanner frequency, speeds, virtual laser and power. The sample releases the laser before the scanner. Successful initialization alone cannot establish calibration accuracy or permission to run hardware.
 
 ## 6. Run in Simulation Mode First
 
@@ -253,7 +222,7 @@ The [MCP guide](MCP.md#syncaxis-setup) describes preparing these patterns throug
 
 #### Head-specific CT5 API
 
-In 1.17.2, `IRtcSyncAxis.CtlLoadCorrectionFile(ScanDevices, CorrectionTables, string)`
+In 1.18.0, `IRtcSyncAxis.CtlLoadCorrectionFile(ScanDevices, CorrectionTables, string)`
 targets a named XML scan device and slot. The overload without `ScanDevices`
 continues to target `ScanDevice1`. Use an initialized, idle scanner with no list
 pending. Use an existing CT5 and do not edit the XML at the same time.
@@ -280,27 +249,25 @@ pending. Use an existing CT5 and do not edit the XML at the same time.
 
 Hardware start-up is safe to first check the communication and Reference Run, and then expand the range to the Laser signals, ScannerOnly, StageOnly, StageAndScanner order.
 
-## 8. console_syncaxis_setup menu and verification items
+## 8. Console menu
 
-| Key | The demo action. | Purpose of use. |
-|---|---|---|
-| `S` | Busy, NoError and Internal Error | Check the start and job status. |
-| `R` | `CtlReset()` | Remove the error cause and reset the status. |
-| `J` | `CtlSimulationMode(true)` | The Simulation Mode |
-| `H` | `CtlSimulationMode(false)` | Convert Hardware Mode only from approved installations. |
-| `F` / `U` | Follow / Unfollow | Check the stage. |
-| `V` | SyncAXIS Viewer | The simulation results. |
-| `C` | The Last Job Characteristic Output | Scanner/Stage Similarity Limit |
-| `O` | Scanner and Stage to the source point. | Hardware mode moves the real axis. |
-| `F1`~`F3` | Quadratic: ScannerOnly / StageOnly / Complex | Motion Type Route Verification |
-| `F4`~`F6` | Source: ScannerOnly / StageOnly / Complex | Arc and Motion Type Verification |
-| `F7` | Scanner Calibration Pattern | Scan Head Field Pattern |
-| `F8` | Laser Delay Pattern | `LaserSwitchOffsetTime`, `LaserPreTriggerTime` optimization |
-| `F9` | Scanner/Stage Calibration | Confirm the statistic accuracy of Circle and Cross Grid |
-| `F10` | System Delay Pattern | Scanner and Stage motivation delay verification |
-| `Esc` | `CtlAbort()` | Does not replace the equipment's independent emergency stop |
+| Key | Action |
+|---|---|
+| `G` | Read Busy, NoError and the controller's internal errors. |
+| `R` | Request reset after resolving the fault. |
+| `S` | Request simulation mode with `CtlSimulationMode(true)`. |
+| `H` | Request hardware mode with `CtlSimulationMode(false)`. |
+| `F` / `U` | Select Follow / Unfollow motion. |
+| `V` | Open the current simulation file in the Viewer. A missing file is reported. |
+| `C` | Read the last job's characteristics when available. |
+| `O` | Request scanner and stage motion to the origin. |
+| `F1`–`F3` | Square, using scanner only, stage only or both. |
+| `F4`–`F6` | Circle, using scanner only, stage only or both. |
+| `F7` / `F8` | Scanner calibration / laser timing patterns. |
+| `F9` / `F10` | Calibration verification / system delay patterns. |
+| `Esc` / `Q` | Request abort / exit the console. |
 
-`O`, `F1`~`F10`, `H` can control the real Stage, Scanner and Laser in the Hardware Mode. Do not read the code or run it just because the key is displayed on the UI.
+Check the effective mode and status after each request. Commands can cause physical motion and emission in hardware mode. The console's abort key is available only when the program reads input. Maintain an independent machine emergency stop.
 
 ## 9. Recommended Optimization Order
 

@@ -28,14 +28,30 @@ namespace Demos
         {
             // Use the same config.ini device initialization as editor_dio.
             // editor_dio와 동일한 config.ini 장치 초기화 흐름을 사용합니다.
-            EditorHelper.CreateDevices(out IRtc rtc, out ILaser laser, out IDInput dInExt1, out IDInput dInLaserPort, out IDOutput dOutExt1, out IDOutput dOutExt2, out IDOutput dOutLaserPort, out IPowerMeter powerMeter, out IMarker marker);
+            if (!EditorHelper.CreateDevices(out IRtc rtc, out ILaser laser, out IDInput dInExt1, out IDInput dInLaserPort, out IDOutput dOutExt1, out IDOutput dOutExt2, out IDOutput dOutLaserPort, out IPowerMeter powerMeter, out IMarker marker))
+            {
+                System.Windows.Forms.MessageBox.Show(this, "Device or marker initialization failed. Check the configuration and log.",
+                    "Sirius3", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                Close();
+                return;
+            }
 
             editor.RegisterDevices(rtc, laser, powerMeter, dInExt1, dInLaserPort, dOutExt1, dOutExt2, dOutLaserPort, marker);
 
-            marker.Ready(editor.Document, editor.View, rtc, laser, powerMeter);
+            if (!marker.Ready(editor.Document, editor.View, rtc, laser, powerMeter))
+            {
+                System.Windows.Forms.MessageBox.Show(this, "Device or marker initialization failed. Check the configuration and log.",
+                    "Sirius3", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                Close();
+                return;
+            }
         }
 
-        private void Form1_Shown(object sender, EventArgs e) => samples.SelectedIndex = 0;
+        private void Form1_Shown(object sender, EventArgs e)
+        {
+            if (!closing && samples.Items.Count > 0)
+                samples.SelectedIndex = 0;
+        }
         private void Samples_SelectedIndexChanged(object sender, EventArgs e)
         {
             if (samples.SelectedIndex >= 0) Run(LoadSample);

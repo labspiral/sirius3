@@ -1,6 +1,6 @@
 # ViewerControl User Manual
 
-> API reference: Sirius3 Core/UI 1.17.2 (public features)
+> Sirius3 Core/UI 1.18.0 API reference
 
 [English](ViewerUserManual.md) | [한국어](ViewerUserManual.koKR.md) | [All guides](README.md)
 
@@ -20,10 +20,9 @@ textures affect visualization, while machining follows prepared paths and pens.
 
 ## 3. Integration and cleanup
 
-Both WinForms and WPF provide viewer controls. Configure DPI and the application
-lifetime as described in [WinForms](WinForms.md) and [WPF](WPF.md). Keep a shared
-document alive until every control has detached, then dispose the host-owned
-document once. Dispose each viewer when its window closes.
+In [editor_viewer](../demos/editor_viewer/Form1.cs), each WinForms viewer receives the editor's `Document`. The host uses `Show(this)` to track owned windows and sets `viewerControl.Document = null` on `FormClosed`. Closing an individual viewer leaves the document available to the editor and other viewers.
+
+At application shutdown, await the editor's `DisposeDevices()`, close the owned viewer windows, detach the document from the editor and dispose the document once. A WPF viewer may be unloaded and loaded again. Call `Dispose()` on final close to release its view resources. See [WinForms](WinForms.md) and [WPF](WPF.md).
 
 For editing, use [EditorControl](EditorUserManual.md). See
 [view/camera](ViewUserManual.md), [simulation](SimulationUserManual.md) and

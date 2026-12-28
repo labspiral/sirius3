@@ -1,95 +1,53 @@
 # IRtcMultiBeam Developer Manual
 
-> API 기준: Sirius3 Core/UI 1.17.2 (공개 기능)
+> Sirius3 Core/UI 1.18.0 API 기준
 
 [English](MultibeamDeveloperManual.md) | [한국어](MultibeamDeveloperManual.koKR.md) | [전체 안내서](README.koKR.md)
 
-## 1. 시스템 구조
+## 1. 편집기 구성 선택
 
-Multi-Beam은 하나의 레이저 소스를 두 RTC와 두 스캔헤드가 공유하는 시스템입니다. 두 AOM이 광로를 선택하고, RTC 간 교차 연결된 DInput/DOutput Token 신호가 한 시점에 한 Head만 레이저를 사용하도록 조정합니다.
+두 컨트롤러가 한 레이저 소스를 공유합니다. 광로별 음향광학 변조기(AOM)와 교차 연결한 디지털 토큰 신호로 사용 권한을 조정합니다. 편집기 구성과 광원 공유 방식은 따로 선택합니다.
 
-`SiriusMultiEditorControl`처럼 독립 장치 세트를 화면에서 전환하는 기능과는 다릅니다. Multi-Beam은 실제 광원 사용권을 List 명령 수준에서 동기화합니다.
+- [editor_multibeam](../demos/editor_multibeam/Form1.cs)은 두 편집기가 각각 문서와 마커를 가집니다.
+- [editor_multibeam2](../demos/editor_multibeam2/Form1.cs)는 하나의 `SiriusMultiEditorControl`에서 문서를 공유하고 두 마커 슬롯을 사용합니다.
+- [editor_multiple2](../demos/editor_multiple2/Form1.cs)는 독립 장치 세트의 예제입니다.
 
-## 2. IRtcMultiBeam
+## 2. 설정과 단위
 
-설치한 컨트롤러에 맞는 Factory를 사용합니다.
+[multibeamhelper.cs](../demos/multibeamhelper.cs)는 [config_multibeam.ini](../demos/config_multibeam.ini)를 읽습니다. 페어 0의 `MultiBeamIndex`는 0과 1입니다. 라이선스에서 RTC 인스턴스 두 개와 멀티빔 옵션을 지원하는지 확인합니다.
 
-- `ScannerFactory.CreateRtc5MultiBeam`
-- `ScannerFactory.CreateRtc6MultiBeam`
-- `ScannerFactory.CreateRtc6EthernetMultiBeam`
-
-응용 프로그램이 `IRtcMultiBeam`을 직접 구현하기보다 제공 구현과 `RtcMultiBeamHelper`를 사용하십시오. 네이티브 RTC 명령, AOM 순서, Token 대기와 오류 복구가 함께 동작해야 하기 때문입니다.
-
-## 3. 주요 속성
-
-| 속성 | 역할 |
+| 섹션 또는 키 | 의미 |
 |---|---|
-| `MultiBeamIndex` | Pair와 Head 역할을 정하는 0 기반 인덱스 |
-| `TokenBitMask` | 자신의 사용 상태를 출력하고 상대 상태를 입력에서 검사할 Bit |
-| `AOMBitMask` | AOM Digital Enable Bit |
-| `AOMChannel` | AOM 전압을 출력할 RTC Extension Analog Channel |
-| `AOM0OrderVoltage` | 비가공 광로 전압 |
-| `AOM1stOrderVoltage` | 가공 광로 전압 |
-| `AOMHoldMsec` | AOM 전환 후 안정화 대기 |
-| `ListAOM(onOff)` | List 버퍼 안에서 AOM Bit·Voltage·대기를 순서대로 기록 |
+| `[RTC0]`, `[RTC1]` | 헤드별 컨트롤러, 보정과 광로 설정입니다. 데모는 `RtcVirtualMultiBeam`, `Rtc5MultiBeam`, `Rtc6MultiBeam`, `Rtc6EthernetMultiBeam`을 지원합니다. |
+| `TOKEN_BIT`, `AOM_BIT` | 각 컨트롤러에서 서로 다른 0~15의 비트 위치를 지정합니다. 헬퍼는 `1 << position`으로 마스크를 만들고 범위를 벗어난 값을 거부합니다. |
+| `AOM_CHANNEL` | 아날로그 출력 채널입니다. 레이저 출력 제어와 분리해 할당합니다. |
+| `AOM_0_ODR_V`, `AOM_1_ODR_V` | 0차 및 1차 회절에 맞춰 보정한 전압입니다. |
+| `AOM_HOLD_MSEC` | 리스트에서 AOM 변경 후 안정화를 기다리는 시간(ms)입니다. |
+| `[LASER0]` | `CreateLaser(0, out laser)`가 사용하는 공용 레이저입니다. 장치 생성 시 인덱스별 파워맵과 기본 출력 설정도 확인합니다. |
 
-같은 Pair의 두 인스턴스는 서로 다른 `MultiBeamIndex`를 가져야 하며 Token/AOM Bit가 겹치지 않아야 합니다.
+## 3. 소유권
 
-## 4. config_multibeam.ini 초기화
+각 팩토리와 초기화 결과를 확인합니다. 두 번의 `CreateDevices` 호출에 같은 레이저를 전달합니다. 호출에 실패하면 해당 호출에서 만든 장치를 해제하며 전달받은 레이저는 기존 소유자가 관리합니다. 첫 등록 전에 실패하면 그 레이저를 해제하십시오. 첫 헤드가 등록되어 있으면 편집기의 정리 경로를 사용합니다. 두 예제 모두 공용 레이저를 한 번만 해제하도록 구성합니다. `DisposeDevices()`가 끝난 후 문서를 해제하십시오.
 
-공개 `multibeamhelper.cs`는 `config_multibeam.ini`를 읽어 다음 순서로 준비합니다.
+## 4. 페어 준비
 
-1. 각 RTC의 카드/이더넷 설정과 bits/mm 단위 KFactor를 읽습니다.
-2. RTC와 Correction Table을 초기화합니다.
-3. Extension/LASER-port I/O를 만듭니다.
-4. Laser와 Marker를 만듭니다.
-5. `MultiBeamIndex`, Token/AOM Mask, Channel, Voltage, Hold Time을 설정합니다.
-6. 두 인스턴스를 Helper에 Pair로 등록합니다.
-7. `CheckPins(pairIndex)`로 대칭 배선을 검사합니다.
-8. Mode와 Preferred Side를 정하고 `ReadyMode(pairIndex)`를 호출합니다.
+1. 각 마커의 장치 연결을 `Ready`로 확인합니다. 승인된 시운전 조건에서 `RtcMultiBeamHelper.CheckPins(pairIndex)`로 교차 연결한 토큰 신호를 점검합니다. 이 검사는 **실제 출력을 변경합니다.**
+2. 두 컨트롤러가 대기 상태일 때 `SetMode(pairIndex, mode, side)`를 호출하고 결과를 확인합니다. 변경에 성공하면 양쪽 준비 플래그가 해제됩니다.
+3. `ReadyMode(pairIndex)`와 `IsReady(pairIndex)`의 결과를 확인합니다. Both 모드 준비 시 두 광로 모두 0차 상태로 설정하고 우선 헤드에 초기 토큰을 할당합니다.
 
-두 RTC 인스턴스와 Multi-Beam 옵션에 맞는 License가 필요합니다. Factory가 인스턴스를 반환했다는 사실만으로 실제 옵션이 활성화되었다고 판단하지 마십시오.
+## 5. 시작과 완료
 
-## 5. ReadyMode
+폼은 모드, 우선 헤드, 마커와 문서를 기억합니다. 사용자 확인 후 대상이 그대로인지 점검하고 선택된 헤드를 모두 준비합니다. 마커가 없거나 사용 중인 경우, 문서 시뮬레이션이 진행 중인 경우, 재생성이나 준비가 실패한 경우에는 그룹 가공을 시작하지 않습니다. 인자가 없는 `Start()`는 Page1을 요청합니다.
 
-`ReadyMode`는 선택한 Mode에 맞춰 AOM Voltage/Bit와 Token 출력을 초기화합니다.
+Both에서는 두 작업을 동시에 요청합니다. 둘 다 끝날 때까지 기다리고 하나라도 실패하면 실패로 처리합니다. 요청을 보낸 뒤 한쪽이 실패해도 **다른 헤드를 자동으로 중지하지 않습니다.** 장비의 중지 절차를 따르고 양쪽 컨트롤러를 확인한 뒤 복구하십시오.
 
-- Head1: Head1 광로만 열 수 있도록 초기화
-- Head2: Head2 광로만 열 수 있도록 초기화
-- Both: 두 Head가 Token을 교환할 준비를 하고 Preferred Side에 초기 우선권 부여
-- None/Reset: 두 광로와 Token을 안전한 비활성 상태로 복귀
+## 6. 토큰 인계
 
-Abort나 오류 뒤에는 Ready 상태가 해제될 수 있습니다. 다음 가공 전에 `IsInstanceReady`와 실제 AOM/Token 상태를 확인하고 필요하면 `ResetMode` 후 다시 Ready하십시오.
+인계 과정에서 현재 헤드는 AOM을 닫고 토큰을 해제합니다. 다음 헤드는 상대 토큰 입력을 확인한 뒤 자기 토큰을 설정하고 광로를 엽니다. `ListAOM`은 활성화 비트, 아날로그 전압과 안정화 대기 명령을 기록합니다. 구현에 따라 토큰 해제 대기 일부가 점프와 겹칠 수 있습니다. 컨트롤러별 순서를 유지하십시오.
 
-## 6. Both Mode의 List 순서
+## 7. 중지와 리셋
 
-1. List 시작 시 AOM을 닫습니다.
-2. 현재 Token을 해제합니다.
-3. 다음 위치로 Jump합니다.
-4. 상대 Token 입력이 LOW가 될 때까지 기다립니다.
-5. 자신의 Token 출력을 HIGH로 설정합니다.
-6. `ListAOM(true)`로 광로를 열고 EntityPen 출력을 복원합니다.
-7. Mark를 실행합니다.
-8. List 종료 또는 다음 교환에서 AOM과 Token을 해제합니다.
-
-첫 Jump가 동시에 시작될 때 비선호 Head는 짧은 Guard Wait를 두어 결정적인 우선순위를 만듭니다. Sirius3 1.11.14부터 반복 JumpAndShoot에서 Token 해제 대기를 실제 Jump와 겹치고, 비용이 더 작은 짧은 Jump만 묶어 Both Mode의 불필요한 대기를 줄였습니다.
-
-## 7. 오류 처리
-
-- `CheckPins` 실패: 가공을 시작하지 말고 DO→DI 양방향 배선과 Bit Mask를 확인
-- Token 대기 지속: 상대 RTC의 Busy/Error, Abort 상태와 Token DO를 확인
-- AOM 출력 불일치: Channel, 0/1차 Voltage, Enable Bit, Hold Time을 확인
-- 한 Head만 출사: Mode, Preferred Side, Laser/AOM 광학 정렬과 Marker Ready 확인
-
-오류 복구는 `ResetMode`로 AOM과 Token을 낮춘 뒤 두 RTC 상태를 다시 확인하는 순서로 진행하십시오.
-
-## 8. 공개 데모
-
-- `editor_multibeam2`: 두 Editor/Marker와 Mode 전환을 포함한 UI 예제
-- `editor_multiple2`: 여러 독립 장치 세트와 MultiEditorControl 비교용
-- 공통 `multibeamhelper.cs`: INI 읽기, Factory 생성, Pair 등록, 배선 검사와 Ready 흐름
-
-데모의 배선 Bit, 전압과 KFactor는 예시입니다. 설치 장비의 회로와 광학계에 맞게 검증한 값으로 바꾸십시오.
+Stop은 선택한 마커에 중지를 요청합니다. 한쪽 마커가 없거나 실패해도 선택된 다른 마커에 중지를 요청합니다. Reset 버튼은 선택한 마커를 리셋합니다. `RtcMultiBeamHelper.ResetMode`는 **현재 모드**의 `ReadyMode`를 다시 적용하므로 출력이 활성화될 수 있습니다. `None`을 선택하고 준비에 성공해야 두 활성화 비트와 토큰을 내리고 0차 상태를 요청합니다. 실제 출력과 [장비 안전 대책](MultibeamSystemManual.koKR.md)은 별도로 확인하십시오.
 
 ---
 2026 Copyright (c) SpiralLAB. All rights reserved.

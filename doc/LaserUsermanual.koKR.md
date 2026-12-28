@@ -1,6 +1,6 @@
 # ILaser와 사용자 Laser UI 매뉴얼
 
-> API 기준: Sirius3 Core/UI 1.17.2 (공개 기능)
+> Sirius3 Core/UI 1.18.0 API 기준
 
 [English](LaserUsermanual.md) | [한국어](LaserUsermanual.koKR.md) | [전체 안내서](README.koKR.md)
 
@@ -67,17 +67,15 @@ SpiralLab.Sirius3.UI.Config.OnCreateLaserUI -= CreateLaserPanel;
 
 WinForms는 하나의 Factory를 사용합니다. 등록한 Handler는 내장 패널 선택을 대체하며 null을 반환해도 자동으로 내장 패널을 선택하지 않습니다. 호스트가 연결할 모든 소스에 적절한 Control을 반환합니다. 데모의 공통 패널은 MyLaserSource로 강제 변환하지 않고 ILaser를 표시합니다.
 
-## 5. 초기화·등록 순서
+## 5. 초기화 및 등록 순서
 
-1. Core를 초기화하고 호스트 config·Factory로 Scanner와 관련 장치를 생성·초기화합니다.
-2. 맞는 Index, 정격 출력, Scanner와 검증된 설정으로 사용자 Laser를 생성하고 초기화합니다.
-3. Editor에 소스를 연결하기 전에 패널 생성 Handler를 등록합니다.
-4. 같은 사용자 소스로 장치 전체를 RegisterDevices에 등록합니다.
-5. Marker 준비 상태와 로그를 확인합니다. 별도 Ready 호출도 같은 사용자 소스를 사용해야 합니다.
+[editor_laser_ui 호스트](../demos/editor_laser_ui/Form1.cs)는 사용자 레이저를 초기화하고 편집기와 마커에 같은 인스턴스를 연결합니다.
 
-RegisterDevices는 문서·View·장치를 Marker에 연결합니다. Helper가 만든 뒤 교체한 소스도 호스트 소유이므로 더 이상 사용하지 않으면 해제합니다. 사용자 Laser 등록 후 폐기한 원래 Laser로 Marker를 다시 연결하지 않습니다.
-
-공개 [Form1.cs](../demos/editor_laser_ui/Form1.cs)는 사용자 구현 경계와 Handler 연결을 보여줍니다. 예제의 기본 소스 생성은 실제 정격 출력, 초기화와 일치하는 등록·Ready 참조로 보완해야 하며 장비 설정이 완료된 형태로 간주하지 않습니다.
+1. `EditorHelper.CreateDevices`의 결과를 확인합니다. 이 메서드에서 기존 레이저를 초기화하고 설정된 기본 출력을 적용할 수 있습니다. 장비 연결 전에 [레이저 설정](LaserVirtualUserManual.koKR.md)을 확인하십시오.
+2. `MyLaserSource`를 설정하고 초기화합니다. 샘플을 바탕으로 정격 출력, 스캐너 연결과 제조사별 초기화를 구현하십시오. 실패하면 사용자 레이저와 아직 등록하지 않은 장치를 해제합니다.
+3. 교체할 레이저가 준비되면 사용하지 않는 기존 레이저를 한 번 해제합니다. 교체한 레이저를 등록하기 전에 `UI.Config.OnCreateLaserUI`를 구독합니다.
+4. `RegisterDevices`와 `marker.Ready(document, view, rtc, myLaser, powerMeter)`에 같은 사용자 레이저를 전달합니다. 준비에 실패하면 초기화를 중단하고 등록된 장치의 해제 절차를 사용합니다.
+5. 정적 패널 생성 이벤트의 구독을 해제하고 `DisposeDevices()`의 완료를 기다린 후 문서를 해제합니다.
 
 ## 6. 네이티브 WPF UI
 

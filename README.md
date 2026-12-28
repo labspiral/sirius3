@@ -66,7 +66,7 @@ Languages: [English](README.md) · [한국어](README.koKR.md) · [简体中文]
    - G-code (`.gcode`, `.ngc`): CNC and laser toolpaths.
    - CXF/LFF/FNT/DOT: external fonts for SiriusText.
 - Remote Communication and Dynamic Data
-   - TCP/IP, Serial (RS-232), WebSocket, and MQTT endpoints for marker control and data access
+   - Marker control and data access over TCP/IP, serial (RS-232), WebSocket, or MQTT 5.0
    - Embedded HTTP MCP server for AI-assisted editor registration, document/entity editing, simulation, and registered-device control
    - Event, file, offset, linked-entity, and C# script conversion for text and barcode data
 - Documents, Editors and Simulation

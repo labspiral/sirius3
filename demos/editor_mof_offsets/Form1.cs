@@ -37,6 +37,21 @@ namespace Demos
     /// </summary>
     public partial class Form1 : Form
     {
+        private volatile bool cleanupStarted;
+        private bool initializationFailed;
+        private System.Threading.SynchronizationContext uiContext;
+
+        private void PostUpdate(Action update)
+        {
+            if (cleanupStarted)
+                return;
+            uiContext?.Post(_ =>
+            {
+                if (!cleanupStarted && !Disposing && !IsDisposed)
+                    update();
+            }, null);
+        }
+
         // Number of offsets to generate for test
         // 생성할 테스트 오프셋 개수
         const int offsetCounts = 1_000; 
@@ -58,7 +73,6 @@ namespace Demos
             this.Load += Form1_Load;
 
             bool closeAfterCleanup = false;
-            bool cleanupStarted = false;
             this.FormClosing += async (s, e) =>
             {
                 if (closeAfterCleanup) return;
@@ -66,7 +80,7 @@ namespace Demos
                 if (cleanupStarted) return;
                 // Confirm before closing
                 // 종료 전 사용자 확인
-                var dlgResult = MessageBox.Show(this, $"Do you really want to terminate program ?", "WARNING", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
+                var dlgResult = initializationFailed ? DialogResult.Yes : MessageBox.Show(this, $"Do you really want to terminate program ?", "WARNING", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
                 if (dlgResult != DialogResult.Yes)
                 {
                     e.Cancel = true;
@@ -78,18 +92,29 @@ namespace Demos
                 {
                     // Dispose hardware devices
                     // 장치 리소스 해제
+                    var scanner = siriusEditorControl1.Scanner;
+                    var marker = siriusEditorControl1.Marker;
                     try { await siriusEditorControl1.DisposeDevices(); }
                     catch (Exception deviceException) { System.Diagnostics.Trace.WriteLine(deviceException); }
+
+                    if (scanner is IRtcMoF rtcMoF)
+                    {
+                        rtcMoF.OnEncoderSignalError -= OnEncoderSignalError;
+                        rtcMoF.OnOutOfVirtualImageField -= OnOutOfVirtualImageField;
+                    }
+                    if (scanner is IRtcFreeVariable rtcFreeVariable)
+                        rtcFreeVariable.OnFreeVariableChanged -= OnFreeVariableChanged;
+                    if (marker != null)
+                    {
+                        marker.OnBeforeEntity -= Marker_OnBeforeEntity;
+                        marker.OnAfterEntity -= Marker_OnAfterEntity;
+                    }
 
                     // Dispose document
                     // 문서 해제
                     var doc = siriusEditorControl1.Document;
                     siriusEditorControl1.Document = null;
                     doc?.Dispose();
-
-                    // Clean up SIRIUS3 library
-                    // SIRIUS3 라이브러리 정리
-                    SpiralLab.Sirius3.Core.Cleanup();
                 }
                 catch (Exception exception)
                 {
@@ -118,15 +143,32 @@ namespace Demos
         /// <param name="e"></param>
         private void Form1_Load(object sender, EventArgs e)
         {
+            uiContext = System.Threading.SynchronizationContext.Current;
+            nudCounts.Maximum = uint.MaxValue;
             // Create hardware devices (RTC, Laser, IO, PowerMeter, Marker)
             // 하드웨어 장치 생성
-            EditorHelper.CreateDevices(out IRtc rtc, out ILaser laser, out IDInput dInExt1, out IDInput dInLaserPort, out IDOutput dOutExt1, out IDOutput dOutExt2, out IDOutput dOutLaserPort, out IPowerMeter powerMeter, out IMarker marker);
+            if (!EditorHelper.CreateDevices(out IRtc rtc, out ILaser laser, out IDInput dInExt1, out IDInput dInLaserPort, out IDOutput dOutExt1, out IDOutput dOutExt2, out IDOutput dOutLaserPort, out IPowerMeter powerMeter, out IMarker marker))
+            {
+                initializationFailed = true;
+                System.Windows.Forms.MessageBox.Show(this, "Device or marker initialization failed. Check the configuration and log.",
+                    "Sirius3", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                Close();
+                return;
+            }
 
             // MoF(aka. Processing on the fly) option must be enabled on the RTC card 
             // RTC 카드에 MoF 옵션 활성화 여부 확인
             Debug.Assert(rtc.IsMoF);
             var rtcMoF = rtc as IRtcMoF;
-            Debug.Assert(rtcMoF != null);
+            if (rtcMoF == null)
+            {
+                EditorHelper.DisposeUnregisteredDevices(marker, dInExt1, dInLaserPort, dOutExt1, dOutExt2, dOutLaserPort, powerMeter, laser, rtc);
+                initializationFailed = true;
+                System.Windows.Forms.MessageBox.Show(this, "The scanner does not support the required MoF interfaces.",
+                    "Sirius3", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                Close();
+                return;
+            }
 
             // Register devices to control
             // 컨트롤에 장치 등록
@@ -147,7 +189,14 @@ namespace Demos
 
             // Ready marker with initial document and view
             // 마커 준비
-            marker.Ready(siriusEditorControl1.Document, siriusEditorControl1.View, rtc, laser, powerMeter);
+            if (!marker.Ready(siriusEditorControl1.Document, siriusEditorControl1.View, rtc, laser, powerMeter))
+            {
+                initializationFailed = true;
+                System.Windows.Forms.MessageBox.Show(this, "Device or marker initialization failed. Check the configuration and log.",
+                    "Sirius3", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                Close();
+                return;
+            }
         }
 
         /// <summary>
@@ -161,14 +210,7 @@ namespace Demos
         {
             // Update processed count in UI
             // UI에 가공 카운트 실시간 업데이트
-            if (nudCounts.InvokeRequired)
-            {
-                nudCounts.BeginInvoke((MethodInvoker)(() => nudCounts.Value = data));
-            }
-            else
-            {
-                nudCounts.Value = data;
-            }
+            PostUpdate(() => nudCounts.Value = data);
         }
 
         /// <summary>
@@ -190,10 +232,7 @@ namespace Demos
                 // RTC5 specific error handling / RTC5 전용 에러 처리
             }
 
-            this.Invoke(new MethodInvoker(() =>
-            {
-                MessageBox.Show(this, $"Encoder Signal Error: {rtcMarkingInfo.ToString()}", "Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
-            }));
+            PostUpdate(() => MessageBox.Show(this, $"Encoder Signal Error: {rtcMarkingInfo.ToString()}", "Error", MessageBoxButtons.OK, MessageBoxIcon.Error));
         }
 
         /// <summary>
@@ -209,10 +248,7 @@ namespace Demos
             // 가상 영역 오류 발생 시 강제 정지
             rtc.CtlAbort();
 
-            this.Invoke(new MethodInvoker(() =>
-            {
-                MessageBox.Show(this, $"Out of Virtual Image Field: {rtcMarkingInfo.ToString()}", "Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
-            }));
+            PostUpdate(() => MessageBox.Show(this, $"Out of Virtual Image Field: {rtcMarkingInfo.ToString()}", "Error", MessageBoxButtons.OK, MessageBoxIcon.Error));
         }
 
         /// <summary>
@@ -224,7 +260,9 @@ namespace Demos
         private void BtnCreateEntities_Click(object sender, EventArgs e)
         {
             var document = siriusEditorControl1.Document;
-            document.ActNew();
+            if (cleanupStarted || siriusEditorControl1.Marker?.IsBusy != false
+                || document == null || !document.ActNew())
+                return;
 
             // Create sample entities
             // 샘플 엔티티 생성
@@ -427,49 +465,65 @@ namespace Demos
         /// </summary>
         /// <param name="sender"></param>
         /// <param name="e"></param>
-        private void BtnStartStop_Click(object sender, EventArgs e)
+        private async void BtnStartStop_Click(object sender, EventArgs e)
         {
             var document = siriusEditorControl1.Document;
             var marker = siriusEditorControl1.Marker;
-            var rtc = siriusEditorControl1.Scanner as IRtc;
-            var rtcFreeVariable = rtc as IRtcFreeVariable;
-            
-            Debug.Assert(rtc.IsMoF);
-            var rtcMoF = rtc as IRtcMoF;
+            if (cleanupStarted || marker == null)
+                return;
 
-            // Ensure only single layer is used for this MoF strategy
-            // 이 MoF 방식은 단일 레이어 사용을 권장함
-            Debug.Assert(document.ActivePage.Layers.ChildrenCount == 1); 
-
-            if (marker.IsBusy)
+            try
             {
-                // Stop marking process
-                // 마킹 공정 중지
-                marker.Stop();
-                marker.Reset();
+                if (marker.IsBusy)
+                {
+                    // Stop marking process
+                    // 마킹 공정 중지
+                    if (await marker.Stop() && !cleanupStarted && marker == siriusEditorControl1.Marker && !marker.IsBusy)
+                        marker.Reset();
+                }
+                else
+                {
+                    if (document == null || document.IsSimulationWorking)
+                        return;
+                    var rtc = siriusEditorControl1.Scanner as IRtc;
+                    var rtcFreeVariable = rtc as IRtcFreeVariable;
+
+                    if (rtc == null)
+                        return;
+                    Debug.Assert(rtc.IsMoF);
+
+                    // Ensure only single layer is used for this MoF strategy
+                    // 이 MoF 방식은 단일 레이어 사용을 권장함
+                    Debug.Assert(document.ActivePage.Layers.ChildrenCount == 1);
+                    var page = document.Page;
+                    if (!marker.Reset() || !marker.Ready(document) || !marker.IsReady || marker.IsError)
+                        return;
+                    if (cleanupStarted || Disposing || IsDisposed || marker != siriusEditorControl1.Marker ||
+                        page != document.Page || rtc != siriusEditorControl1.Scanner)
+                        return;
+
+                    if (marker is MarkerRtc markerRtc)
+                        // Use OffsetFirst procedure for conveyor tracking
+                        // 컨베이어 트래킹을 위해 OffsetFirst 절차 사용
+                        markerRtc.MarkProcedure = MarkerRtc.MarkProcedures.OffsetFirst;
+
+                    // Move scanner mirrors to origin
+                    // 스캐너 미러 원점 이동
+                    rtc.CtlMoveTo(DVec2.Zero);
+
+                    // Reset process counter
+                    // 가공 카운터 초기화
+                    processCounts = 0;
+                    rtcFreeVariable?.CtlWriteVariable(0, processCounts);
+
+                    // Start marking current page
+                    // 가공 시작
+                    await marker.Start(page);
+                }
             }
-            else
+            catch (Exception error)
             {
-                marker.Reset();
-                marker.Ready(siriusEditorControl1.Document);
-
-                if (marker is MarkerRtc markerRtc)
-                    // Use OffsetFirst procedure for conveyor tracking
-                    // 컨베이어 트래킹을 위해 OffsetFirst 절차 사용
-                    markerRtc.MarkProcedure = MarkerRtc.MarkProcedures.OffsetFirst;
-
-                // Move scanner mirrors to origin
-                // 스캐너 미러 원점 이동
-                rtc.CtlMoveTo(DVec2.Zero);
-
-                // Reset process counter
-                // 가공 카운터 초기화
-                processCounts = 0;
-                rtcFreeVariable?.CtlWriteVariable(0, processCounts);
-
-                // Start marking current page
-                // 가공 시작
-                marker.Start(document.Page);
+                Trace.WriteLine(error);
             }
         }
 
@@ -485,7 +539,7 @@ namespace Demos
             var rtc = siriusEditorControl1.Scanner as IRtc;
             var rtcMoF = rtc as IRtcMoF;
 
-            if (marker.IsBusy)
+            if (cleanupStarted || marker == null || marker.IsBusy)
                 return;
 
             if (rtcMoF.EncXApproxSpeed == 0)
@@ -519,7 +573,7 @@ namespace Demos
         private void BtnResetEncoder_Click(object sender, EventArgs e)
         {
             var marker = siriusEditorControl1.Marker;
-            if (marker.IsBusy)
+            if (cleanupStarted || marker == null || marker.IsBusy)
                 return;
 
             var rtc = siriusEditorControl1.Scanner as IRtc;

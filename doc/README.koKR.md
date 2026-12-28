@@ -1,17 +1,18 @@
-# Sirius3 문서 안내
+# Sirius3 개발자 문서
 
-> API 기준: Sirius3 Core/UI 1.17.2 (공개 기능)
+> Sirius3 Core/UI 1.18.0 API 기준
 
-[English](README.md) | [한국어](README.koKR.md)
+[English](README.md) · [한국어](README.koKR.md)
 
-공개 Core/UI 1.17.2 API와 편집기 사용 흐름을 설명합니다. Core·UI·Dependencies 패키지에서
-호환되는 버전을 사용하십시오. 패키지별 버전은 다를 수 있습니다. 예제·메뉴를 적용할 때
-설치한 패키지가 필요한 기능을 지원하는지 확인합니다.
+## 개발자 매뉴얼 다운로드
 
-프레임워크 안내서부터 시작해 개체를 생성·선택하고 PropertyGrid에서 편집합니다.
-폰트 파일은 **Font Edit**로 편집합니다. Marker 미리보기와 실제 마킹 전 가공 조건을
-확인하십시오. 문서의 경로 재생은 화면 표시 기능이며 syncAXIS 시뮬레이션은 컨트롤러
-작업을 계획하여 Viewer 검토에 사용합니다.
+[English](Sirius3_developer_manual.docx) · [한국어](Sirius3_developer_manual.koKR.docx) · [简体中文](Sirius3_developer_manual.zhCN.docx) · [日本語](Sirius3_developer_manual.jaJP.docx) · [Deutsch](Sirius3_developer_manual.deDE.docx) · [Tiếng Việt](Sirius3_developer_manual.viVN.docx) · [Español](Sirius3_developer_manual.esES.docx)
+
+## 처음 연동할 때
+
+1. [WinForms](WinForms.koKR.md) 또는 [WPF](WPF.koKR.md)에서 호환되는 Core, UI, Dependencies 패키지를 설치합니다. 공개 데모는 net481, net8.0-windows, net9.0-windows를 지원합니다. 전체 대상을 복원하고 필요한 대상을 빌드합니다.
+2. 장비 없이 연습할 때는 스캐너와 레이저가 모두 가상 장치인지 확인합니다. [문서](DocumentUserManual.koKR.md)에 [개체](EntityUserManual.koKR.md)를 만들고 [속성 창](PropertyGridUserManual.koKR.md)에서 변경한 결과를 [화면 시뮬레이션](SimulationUserManual.koKR.md)으로 확인합니다.
+3. [마커](MarkerUserManual.koKR.md)의 준비 결과와 작업 대상을 확인합니다. [syncAXIS 작업 시뮬레이션](MarkerSyncaxisUserManual.koKR.md)은 컨트롤러 작업을 계획한 뒤 Viewer에서 검토하는 별도 절차입니다.
 
 ## 시작과 프로그램 연동
 

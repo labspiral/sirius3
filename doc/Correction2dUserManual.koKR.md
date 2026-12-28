@@ -1,6 +1,6 @@
 # 2D 스캐너 필드 보정 안내서
 
-> API 기준: Sirius3 Core/UI 1.17.2 (공개 기능)
+> Sirius3 Core/UI 1.18.0 API 기준
 
 [English](Correction2dUserManual.md) | [한국어](Correction2dUserManual.koKR.md) | [전체 안내서](README.koKR.md)
 
@@ -18,6 +18,8 @@
 전체 절차는 [보정 개요](CalibrationUserManual.koKR.md)를 참고합니다.
 
 ## 2. 측정 격자 준비와 가공
+
+현재 레시피를 먼저 저장합니다. [2D 데모](../demos/editor_fieldcorrection_2d/Form1.cs)는 `ActNew()`를 호출한 뒤 원점 중심의 5 × 5 격자를 만듭니다. [config.ini](../demos/config.ini)의 `[RTC0] FOV` 값 중 90%를 사용하고 간격은 0.001 mm 단위로 내림합니다. 필드가 100 mm이면 간격은 22.5 mm입니다. 가공 전에 실제 광학계의 필드와 사용 가능 범위를 확인합니다.
 
 1. 원본 보정 파일을 보존하고 결과 파일은 다른 이름으로 지정합니다. 측정 전 선택한
    헤드와 원본 파일의 KFactor를 확인합니다.

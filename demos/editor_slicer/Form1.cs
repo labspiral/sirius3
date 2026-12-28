@@ -36,6 +36,8 @@ namespace Demos
     /// </summary>
     public partial class Form1 : Form
     {
+        private bool initializationFailed;
+
         /// <summary>
         /// Form constructor
         /// 폼 생성자
@@ -48,10 +50,11 @@ namespace Demos
             bool cleanupStarted = false;
             this.FormClosing += async (s, e) =>
             {
+                if (loadingMesh) { e.Cancel = true; return; }
                 if (closeAfterCleanup) return;
                 e.Cancel = true;
                 if (cleanupStarted) return;
-                var dlgResult = MessageBox.Show(this, $"Do you really want to terminate program ?", "WARNING", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
+                var dlgResult = initializationFailed ? DialogResult.Yes : MessageBox.Show(this, $"Do you really want to terminate program ?", "WARNING", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
                 if (dlgResult != DialogResult.Yes)
                 {
                     e.Cancel = true;
@@ -71,10 +74,6 @@ namespace Demos
                     var doc = siriusEditorControl1.Document;
                     siriusEditorControl1.Document = null;
                     doc?.Dispose();
-
-                    // Clean up SIRIUS3 library
-                    // SIRIUS3 라이브러리 정리
-                    SpiralLab.Sirius3.Core.Cleanup();
                 }
                 catch (Exception exception)
                 {
@@ -106,57 +105,90 @@ namespace Demos
         {
             // Create devices
             // 장치 생성
-            EditorHelper.CreateDevices(out IRtc rtc, out ILaser laser, out IDInput dInExt1, out IDInput dInLaserPort, out IDOutput dOutExt1, out IDOutput dOutExt2, out IDOutput dOutLaserPort, out IPowerMeter powerMeter, out IMarker marker);
+            if (!EditorHelper.CreateDevices(out IRtc rtc, out ILaser laser, out IDInput dInExt1, out IDInput dInLaserPort, out IDOutput dOutExt1, out IDOutput dOutExt2, out IDOutput dOutLaserPort, out IPowerMeter powerMeter, out IMarker marker))
+            {
+                initializationFailed = true;
+                System.Windows.Forms.MessageBox.Show(this, "Device or marker initialization failed. Check the configuration and log.",
+                    "Sirius3", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                Close();
+                return;
+            }
             
             siriusEditorControl1.RegisterDevices(rtc, laser, powerMeter, dInExt1, dInLaserPort, dOutExt1, dOutExt2, dOutLaserPort, marker);
 
-            marker.Ready(siriusEditorControl1.Document, siriusEditorControl1.View, rtc, laser, powerMeter);
+            if (!marker.Ready(siriusEditorControl1.Document, siriusEditorControl1.View, rtc, laser, powerMeter))
+            {
+                initializationFailed = true;
+                System.Windows.Forms.MessageBox.Show(this, "Device or marker initialization failed. Check the configuration and log.",
+                    "Sirius3", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                Close();
+                return;
+            }
         }
+
+        private bool loadingMesh;
 
         private void BtnLoad3DModel_Click(object sender, EventArgs e)
         {
             var document = siriusEditorControl1.Document;
-            document.ActNew();
-
             var fileName = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "sample\\stl\\Nefertiti_face.stl");
-            if (!File.Exists(fileName)) 
+            if (!File.Exists(fileName) || loadingMesh || document == null || document.IsSimulationWorking || siriusEditorControl1.Marker?.IsBusy == true)
                 return;
 
-            document.ActImport(fileName, out var mesh);
-            //or
-            //EntityFactory.CreateMesh(fileName, out var mesh);
-            //document.ActivePage.ActiveLayer.AddChild(mesh);
+            EntityMesh mesh = null;
+            bool submitted = false;
+            loadingMesh = true;
+            try
+            {
+                if (!EntityFactory.CreateMesh(fileName, out mesh))
+                    return;
 
-            siriusEditorControl1.View?.DoRender();
+                mesh.AlignmentXY = AlignmentXYs.MiddleCenter;
+                mesh.AlignmentZ = AlignmentZs.Bottom;
+                if (!mesh.Regen() || !mesh.CalculateRealMinMax(out var realMin, out var realMax))
+                    return;
+                decimal min = (decimal)realMin.Z, max = (decimal)realMax.Z;
+                if (min > max || document != siriusEditorControl1.Document || !document.ActNew())
+                    return;
 
-            document.ActSelect(mesh);
+                submitted = true;
+                if (!document.ActAdd(mesh) || !document.ActSelect(mesh))
+                    return;
 
-            EntityModelBase.CalculateRealMinMax( new IEntity[] { mesh }, out var realMin, out var realMax);
-            
-            nudMin.Value = (decimal)realMin.Z;
-            nudMax.Value = (decimal)realMax.Z;
-
-            nudSlice.Minimum = (decimal)realMin.Z;
-            nudSlice.Maximum = (decimal)realMax.Z;
-            nudSlice.Increment = 0.1M; // 0.1 mm step
-
-            nudSlice.Value = (decimal)(Math.Round((realMin.Z + realMax.Z) / 2.0, 1));
-
+                nudMin.Minimum = nudMax.Minimum = nudSlice.Minimum = min;
+                nudMin.Maximum = nudMax.Maximum = nudSlice.Maximum = max;
+                nudMin.Value = min;
+                nudMax.Value = max;
+                nudSlice.Increment = 0.1M; // 0.1 mm step
+                var middle = Math.Round(min / 2 + max / 2, 1);
+                nudSlice.Value = Math.Max(min, Math.Min(max, middle));
+                SlicePreview();
+            }
+            catch (Exception exception)
+            {
+                MessageBox.Show(this, exception.Message, "Load 3D model", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
+            finally
+            {
+                if (!submitted)
+                    mesh?.Dispose();
+                loadingMesh = false;
+            }
         }
 
         private void SlicePreview()
         {
             var document = siriusEditorControl1.Document;
-            if (1 != document.Selected.Length)
+            var selected = document?.Selected;
+            if (selected?.Length != 1 || document.IsSimulationWorking || siriusEditorControl1.Marker?.IsBusy == true)
                 return;
-            var entity = document.Selected[0];
+            var entity = selected[0];
             var mesh = entity as EntityMesh;
             if (null == mesh) 
                 return;
 
-            mesh.IsPreviewSlice = true; // !mesh.IsPreviewSlice;
+            mesh.IsPreviewSlice = true;
 
-            mesh.CalculateRealMinMax(out var min, out var max);
             double sliceZ = (double)nudSlice.Value;
             mesh.SliceZ = sliceZ;
 
@@ -165,28 +197,31 @@ namespace Demos
 
         private void NudSlice_ValueChanged(object sender, EventArgs e)
         {
-            SlicePreview();
+            if (!loadingMesh)
+                SlicePreview();
         }
 
         private void BtnSliceContours_Click(object sender, EventArgs e)
         {
             var document = siriusEditorControl1.Document;
-            if (1 != document.Selected.Length)
+            var selected = document?.Selected;
+            if (selected?.Length != 1 || document.IsSimulationWorking || siriusEditorControl1.Marker?.IsBusy == true)
                 return;
-            var entity = document.Selected[0];
+            var entity = selected[0];
             var mesh = entity as EntityMesh;
             if (null == mesh)
                 return;
 
-            double z = mesh.SliceZ;
-            if (document.ActSlice(mesh, z, out var group))
+            if (!mesh.CalculateRealMinMax(out var min, out var max))
+                return;
+            double height = max.Y - min.Y;
+            if (!(height >= 0) || double.IsInfinity(height))
+                return;
+
+            if (document.ActSlice(mesh, (double)nudSlice.Value, out var group) && group != null)
             {
-                mesh.CalculateRealMinMax(out var min, out var max);
-                var width = max.X - min.X;
-                var height = max.Y - min.Y;
                 group.Translate(0, height, 0);
                 document.ActSelect(group);
-                
                 siriusEditorControl1.View?.DoRender();
             }
         }
@@ -194,9 +229,10 @@ namespace Demos
         private void BtnAddHatch_Click(object sender, EventArgs e)
         {
             var document = siriusEditorControl1.Document;
-            if (1 != document.Selected.Length)
+            var selected = document?.Selected;
+            if (selected?.Length != 1 || document.IsSimulationWorking || siriusEditorControl1.Marker?.IsBusy == true)
                 return;
-            var entity = document.Selected[0];
+            var entity = selected[0];
             var hatchable = entity as IHatchable;
             if (null == hatchable)
                 return;
@@ -216,8 +252,10 @@ namespace Demos
             //hatch.Sort = HatchSorts.Near; // nearest. greedy 
             //hatch.Sort = HatchSorts.Global; //slow calculation but mark time optimized
 
-            var index = (int)(rnd.NextDouble() * SpiralLab.Sirius3.UI.Config.EntityPenColors.Length);
-            hatch.ModelColor = SpiralLab.Sirius3.UI.Config.EntityPenColors[index].ToDVec3();
+            var colors = SpiralLab.Sirius3.UI.Config.EntityPenColors;
+            if (colors == null || colors.Length == 0)
+                return;
+            hatch.ModelColor = colors[rnd.Next(colors.Length)].ToDVec3();
 
             hatchable.AddHatch(hatch);
             //or
@@ -231,24 +269,32 @@ namespace Demos
             siriusEditorControl1.View?.DoRender();
         }
 
-        private void BtnSimulationStart_Click(object sender, EventArgs e)
+        private async void BtnSimulationStart_Click(object sender, EventArgs e)
         {
             var document = siriusEditorControl1.Document;
             var marker = siriusEditorControl1.Marker;
-            if (1 != document.Selected.Length)
+            var selected = document?.Selected;
+            if (selected?.Length != 1 || document.IsSimulationWorking || siriusEditorControl1.Marker?.IsBusy == true)
                 return;
-            var entity = document.Selected[0];
+            var entity = selected[0];
             var markerable = entity as IMarkerable;
-            if (null == markerable)
+            if (null == markerable || marker == null || !document.ActRegen())
                 return;
             
-            document.ActSimulateStart(siriusEditorControl1.View, new IEntity[] { entity }, marker, IDocument.SimulationSpeeds.Fast);
+            try
+            {
+                await document.ActSimulateStart(siriusEditorControl1.View, new[] { entity }, marker, IDocument.SimulationSpeeds.Fast);
+            }
+            catch (Exception exception)
+            {
+                if (!IsDisposed && !Disposing)
+                    MessageBox.Show(this, exception.Message, "Simulation", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
         }
+
         private void BtnSimulationStop_Click(object sender, EventArgs e)
         {
-            var document = siriusEditorControl1.Document;
-            document.ActSimulateStop();
+            siriusEditorControl1.Document?.ActSimulateStop();
         }
-       
     }
 }

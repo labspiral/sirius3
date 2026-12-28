@@ -1,46 +1,36 @@
 # SCANLAB RTC5 Controller User Manual
 
-> API reference: Sirius3 Core/UI 1.17.2 (public features)
+> Sirius3 Core/UI 1.18.0 API reference
 
 [English](Rtc5UserManual.md) | [한국어](Rtc5UserManual.koKR.md) | [All guides](README.md)
 
-## 1. Location of RTC5
+## 1. RTC5 and RTC5e
 
-RTC5/RTC5e provides a 20-bit XY coordinate system and more advanced marking features than RTC4. It offers larger lists and broader capability than RTC4, but does not support RTC6-only SCANAhead or Fly Extension features.
+RTC5 supports 20-bit XY and 16-bit Z coordinates. Confirm the available features for the installed controller, firmware and license.
 
-## 2. Core Specifications
+## 2. Capacity and timing
 
-- XY coordinates: 20-bit, Z coordinates: 16-bit
-- Sirius3 Single List Capacity: 2<sup>20</sup> Command
-- The table: 4
-- Measurement Channels: 4
-- Scanner move setup: 10 μs unit
-- Laser delay: 0.5 μs unit
+- A Sirius3 single list holds up to 2<sup>20</sup> commands. Include pen, laser, I/O, wait and end commands in the total. For larger jobs, use `ListBufferTypes.Auto` and monitor job completion separately from transmission.
+- RTC5 supports four correction tables and up to four simultaneous measurement channels.
+- Scanner setpoints use a 10 µs time base. Laser delay resolution is 0.5 µs.
 
-The Single List includes not only the shapes but also the Pen Laser I/O Atmospheric End Command. Long tasks use `ListBufferTypes.Auto` and Job status to distinguish the transmission from the actual completion.
+## 3. Supported functions
 
-## 3. Features Features Supported by Sirius3
+RTC5 supports jump, mark, arc, raster, timed marking, classic MoF, variable jump/polygon delays, jump modes, Wobbel, automatic laser control (ALC), character sets, measurement, free variables and interrupts. Second-head and 3D functions depend on the installed options.
 
-- Jump, Mark, Arc, Raster, Timed Marking
-- 2nd Head, 3D, Classic MoF
-- Variable Jump/Polygon Delay and Jump Mode
-- Sky Writing, Wobbel, ALC
-- Character Set, Measurement, Free Variable
-- RTC Serial Communication, Interrupt, Stepper
+**Sky Writing modes 1–3** are available through `IRtcSkyWriting`. Mode 4 requires a compatible [RTC6](Rtc6UserManual.md) system. RTC5 does not implement `IRtcSCANAhead` or `IRtcMoFExtension`. The [measurement demo](MeasurementUserManual.md) uses all four channels on RTC5.
 
-RTC5 does not provide `IRtcSCANAhead` and `IRtcMoFExtension`. Do not translate the SCANAhead·Fly Extension code for RTC6 because the name is similar.
+## 4. KFactor and correction
 
-## 4. KFactor and Correction
+Multiply position in mm by `KFactor` in bits/mm to obtain controller coordinates in bits. KFactor sets the overall scale. The `.ct5` or compatible `.ctb` correction table compensates for position-dependent distortion.
 
-The unit of `KFactor` is bits/mm and **Controller position (bit) = User input position (mm) × KFactor (bits/mm)**. The KFactor is the full shrinking, and the `.ct5`/`.ctb` correction table is the compensation for the nonlinear distortion by location.
+## 5. Delays and advanced features
 
-## 5. Delays and Advanced Features
+Match laser on/off, jump, mark and polygon delays to the scan head and laser. Configure Wobbel in the entity pen. Check the prerequisites and combination limits for Sky Writing and ALC, then validate one change at a time under the machine’s commissioning procedure.
 
-Adjust Laser On/Off, Jump, Mark, and Polygon Delay to the real scan heads and laser responses. Sky Writing and ALC must verify the pre-conditions and combination limits of each function, and Wobbel is set in EntityPen. It is safe to change only one value at a time and verify it as a low-power test pattern.
+## 6. Interfaces and ports
 
-## 6. Interfaces and Ports
-
-RTC5 can provide LASER ports, extension I/O, Scan Head ports, MoF/Encoder, RS-232, Stepper features. The actual availability will vary depending on card options, firmware, cable and license.
+Verify voltage, polarity, grounding and cabling for the LASER, extension I/O, scan head and encoder ports. See the [serial](SerialCommUserManual.md) and [stepper](StepperMotorUserManual.md) guides for the RTC interfaces and their operating limits.
 
 ---
 2026 Copyright (c) SpiralLAB. All rights reserved.

@@ -66,7 +66,7 @@ SCANLAB 제어, 장치 연동, 지오메트리 처리, OpenGL 시각화, 문서 
    - G-code (`.gcode`, `.ngc`): CNC·레이저 가공 경로.
    - CXF/LFF/FNT/DOT: SiriusText용 외부 폰트.
 - 원격 통신 및 동적 데이터
-   - 마커 제어와 데이터 접근을 위한 TCP/IP, Serial(RS-232), WebSocket 및 MQTT
+   - TCP/IP, 시리얼(RS-232), WebSocket, MQTT 5.0을 통한 마커 제어 및 데이터 접근
    - AI 기반 편집기 등록, 문서·엔티티 편집, 시뮬레이션 및 등록 장치 제어를 지원하는 내장 HTTP MCP 서버
    - 텍스트와 바코드 데이터용 이벤트, 파일, 오프셋, 링크 엔티티 및 C# 스크립트 변환
 - 문서, 편집기 및 시뮬레이션

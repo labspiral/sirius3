@@ -1,95 +1,53 @@
 # IRtcMultiBeam Developer Manual
 
-> API reference: Sirius3 Core/UI 1.17.2 (public features)
+> Sirius3 Core/UI 1.18.0 API reference
 
 [English](MultibeamDeveloperManual.md) | [한국어](MultibeamDeveloperManual.koKR.md) | [All guides](README.md)
 
-## 1. System Architecture
+## 1. Choose the editor layout
 
-Multi-Beam allows two RTC controllers and two scan heads to share one laser source. Two AOMs select the optical path, while cross-connected DInput/DOutput Token signals ensure that only one head uses the laser at a time.
+Two controllers share one laser source. An acousto-optic modulator (AOM) on each path and cross-connected digital token signals coordinate access. The editor layout and the optical sharing protocol are independent choices.
 
-It differs from the ability to switch independent device sets from the screen, like `SiriusMultiEditorControl`. Multi-Beam synchronizes real light source use at the List command level.
+- [editor_multibeam](../demos/editor_multibeam/Form1.cs) has two editors, each with its own document and marker.
+- [editor_multibeam2](../demos/editor_multibeam2/Form1.cs) uses one `SiriusMultiEditorControl`, a shared document and two marker slots.
+- [editor_multiple2](../demos/editor_multiple2/Form1.cs) illustrates independent device sets.
 
-## 2. IRtcMultiBeam
+## 2. Configuration and units
 
-Use the factory that fits the installed controller.
+[multibeamhelper.cs](../demos/multibeamhelper.cs) reads [config_multibeam.ini](../demos/config_multibeam.ini). Pair 0 uses `MultiBeamIndex` 0 and 1. Verify that the license covers both RTC instances and the multi-beam option.
 
-- `ScannerFactory.CreateRtc5MultiBeam`
-- `ScannerFactory.CreateRtc6MultiBeam`
-- `ScannerFactory.CreateRtc6EthernetMultiBeam`
-
-The application provides implementation and use `RtcMultiBeamHelper` rather than directly implementing `IRtcMultiBeam` because Native RTC command, AOM order, Token expectation and error recovery must work together.
-
-## 3. Main Properties
-
-| Property | Purpose |
+| Section or key | Meaning |
 |---|---|
-| `MultiBeamIndex` | 0 Based Index to Set Pair and Head Roles |
-| `TokenBitMask` | Exit your own state of use and check the relative state from entering Bit |
-| `AOMBitMask` | AOM Digital Enable Bit |
-| `AOMChannel` | RTC Extension Analog Channel |
-| `AOM0OrderVoltage` | Strengths in the light. |
-| `AOM1stOrderVoltage` | Tension in the light. |
-| `AOMHoldMsec` | AOM change after stabilization. |
-| `ListAOM(onOff)` | In the List Buffer, AOM Bit·Voltage·Atmosphere is recorded in order |
+| `[RTC0]`, `[RTC1]` | Per-head controller, calibration and optical path settings. The demo supports `RtcVirtualMultiBeam`, `Rtc5MultiBeam`, `Rtc6MultiBeam` and `Rtc6EthernetMultiBeam`. |
+| `TOKEN_BIT`, `AOM_BIT` | Distinct zero-based bit positions in 0–15 on each controller. The helper converts each to a mask using `1 << position` and rejects out-of-range values. |
+| `AOM_CHANNEL` | Analog output channel. Reserve it separately from laser power control. |
+| `AOM_0_ODR_V`, `AOM_1_ODR_V` | Calibrated voltages for zero and first diffraction order. |
+| `AOM_HOLD_MSEC` | Settling time in milliseconds following a list AOM change. |
+| `[LASER0]` | Shared source used by `CreateLaser(0, out laser)`. Check per-index power map and default power settings during device creation as well. |
 
-Two instances of the same pair must have different `MultiBeamIndex` and the Token/AOM Bit must not be overlaped.
+## 3. Ownership
 
-## 4. Initialization with config_multibeam.ini
+Check each factory and initialization result. Pass the same laser to both calls to `CreateDevices`. A failed call releases its newly created devices and leaves the supplied laser with its owner. If the first call fails before registration, release that laser. If the first head is registered, close through the editor cleanup path. Both forms arrange for the shared laser to be disposed once. Await `DisposeDevices()` before releasing documents.
 
-Public `multibeamhelper.cs` read `config_multibeam.ini` and prepare for the following order.
+## 4. Prepare the pair
 
-1. Read the card/iternet settings of each RTC and the bits/mm unit KFactor.
-2. Start the RTC and Correction Table.
-3. Create Extension/LASER-port I/O.
-4. Laser and Marker.
-5. Set `MultiBeamIndex`, Token/AOM Mask, Channel, Voltage, Hold Time.
-6. Register two instances as a pair in Helper.
-7. Check the line with `CheckPins(pairIndex)`.
-8. Set Mode and Preferred Side and call `ReadyMode(pairIndex)`.
+1. Verify each marker's device binding with `Ready`. Under approved commissioning conditions use `RtcMultiBeamHelper.CheckPins(pairIndex)` to test the crossed token lines. This test **changes outputs**.
+2. While both controllers are idle, check the return from `SetMode(pairIndex, mode, side)`. A successful change invalidates both readiness flags.
+3. Check `ReadyMode(pairIndex)` and `IsReady(pairIndex)`. In Both mode, preparation selects zero order on both paths and assigns the initial token to the preferred side.
 
-You need a license that fits both the RTC instances and the Multi-Beam options. Do not judge that the actual option is activated only by the fact that the factory has returned the instances.
+## 5. Start and completion
 
-## 5. ReadyMode
+The forms capture mode, preferred side, markers and documents. After confirmation they recheck these targets and prepare every selected head. A missing or busy marker, active document simulation or failed regeneration/readiness check prevents the group start. The parameterless `Start()` requests Page1.
 
-`ReadyMode` starts AOM Voltage/Bit and Token output according to the chosen Mode.
+In Both mode the two tasks run concurrently. The forms await both and report failure if either fails. A failure after dispatch **does not automatically stop the other head**. Follow the machine's stop procedure and inspect both controllers before recovery.
 
-- Head1: Head1 starts to open only the light
-- Head2: Head2 is only opened.
-- Both: Prepare both heads for Token handoff and give the Preferred Side priority.
-- None/Reset: Return to the safe disabled state of two spots and tokens
+## 6. Token handoff
 
-Before the next processing, check the actual AOM/Token status with `IsInstanceReady` and, if necessary, Ready again after `ResetMode`.
+During a handoff the current head closes its AOM and releases its token. The next head checks the peer's token input before asserting its own and reopening its path. `ListAOM` records the enable bit, analog voltage and settling wait. The helper can overlap part of the release delay with a jump. Keep the controller-specific sequence intact.
 
-## 6. List Sequence in Both Mode
+## 7. Stop and reset
 
-1. Start the list and close the AOM.
-2. Unlock the token now.
-3. Jump to the next place.
-4. Wait until the opposite token input is LOW.
-5. Set your token output to HIGH.
-6. Open the light with `ListAOM(true)` and restore EntityPen output.
-7. Execute marking.
-8. Close the list, or disable AOM and Token before the next handoff.
-
-When the first Jump starts at the same time, the non-linear Head makes a decisive priority for the short Guard Wait. From Sirius3 1.11.14 to the repeated JumpAndShoot, the Token discharge expectancy is overwhelmed with the real Jump, and the cost is less short Jump is connected to reduce the unnecessary expectancy of Both Mode.
-
-## 7. Error Handling
-
-- `CheckPins` Failure: Do not start processing, DO→DI check the two-way line and Bit Mask
-- Token Wait Continues: Busy/Error of the relative RTC, Abort status and Token DO check
-- AOM output disagreement: Check Channel, 0/1 Voltage, Enable Bit, Hold Time
-- One Head Only Release: Mode, Preferred Side, Laser/AOM Optical Setting and Marker Ready Check
-
-The error recovery is `ResetMode` to lower the AOM and Token and then go to the order to re-confirm the two RTC status.
-
-## 8. Public Demo
-
-- `editor_multibeam2`: Two Editor/Marker and Mode Conversion UI Examples
-- `editor_multiple2`: Multi-independent set of devices compared to MultiEditorControl
-- Common `multibeamhelper.cs`: INI Reading, Factory Generation, Pair Registration, Wire Inspection and Ready Flow
-
-The demo's line bits, voltages, and KFactor values are examples. Replace them with validated values for the installed circuitry and optical system.
+Stop requests cancellation on the selected markers. If one marker is missing or fails, the other selected marker still receives its stop request. The Reset button resets selected markers. `RtcMultiBeamHelper.ResetMode` reapplies `ReadyMode` for the **current** mode and may assert outputs. Only a successful preparation of `None` requests zero order with both enable bits and tokens low. Verify actual outputs and [machine safety provisions](MultibeamSystemManual.md) independently.
 
 ---
 2026 Copyright (c) SpiralLAB. All rights reserved.
